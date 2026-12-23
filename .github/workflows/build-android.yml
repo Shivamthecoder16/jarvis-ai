@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-apk:
@@ -55,3 +55,19 @@ jobs:
           name: jarvis-companion-debug-apk
           path: android-companion/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Publish APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: .
+        run: |
+          TAG="latest"
+          APK_SRC="android-companion/app/build/outputs/apk/debug/app-debug.apk"
+          APK_OUT="jarvis-companion-debug.apk"
+          cp "$APK_SRC" "$APK_OUT"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_OUT" --clobber
+            gh release edit "$TAG" --title "JARVIS Companion (Latest Build)" --notes "Latest verified debug APK built from commit ${GITHUB_SHA}." --latest
+          else
+            gh release create "$TAG" "$APK_OUT" --title "JARVIS Companion (Latest Build)" --notes "Latest verified debug APK built from commit ${GITHUB_SHA}." --latest
+          fi
