@@ -64,6 +64,36 @@ class SecureStorage(context: Context) {
 
     fun isAutoReconnectEnabled(): Boolean = prefs.getBoolean(KEY_AUTO_RECONNECT, true)
 
+    fun saveAccountSession(token: String, profile: com.jarvis.companion.ui.screens.AccountProfile) {
+        prefs.edit()
+            .putString(KEY_SESSION_TOKEN, token)
+            .putString(KEY_ACCOUNT_ID, profile.id)
+            .putString(KEY_ACCOUNT_EMAIL, profile.email)
+            .putString(KEY_ACCOUNT_NAME, profile.displayName)
+            .putBoolean(KEY_ACCOUNT_VERIFIED, profile.emailVerified)
+            .apply()
+    }
+
+    fun loadAccountToken(): String? = prefs.getString(KEY_SESSION_TOKEN, null)
+
+    fun loadAccountProfile(): com.jarvis.companion.ui.screens.AccountProfile? {
+        val id = prefs.getString(KEY_ACCOUNT_ID, null) ?: return null
+        val email = prefs.getString(KEY_ACCOUNT_EMAIL, null) ?: return null
+        val name = prefs.getString(KEY_ACCOUNT_NAME, "") ?: ""
+        val verified = prefs.getBoolean(KEY_ACCOUNT_VERIFIED, false)
+        return com.jarvis.companion.ui.screens.AccountProfile(id, email, name, verified)
+    }
+
+    fun clearAccountSession() {
+        prefs.edit()
+            .remove(KEY_SESSION_TOKEN)
+            .remove(KEY_ACCOUNT_ID)
+            .remove(KEY_ACCOUNT_EMAIL)
+            .remove(KEY_ACCOUNT_NAME)
+            .remove(KEY_ACCOUNT_VERIFIED)
+            .apply()
+    }
+
     private companion object {
         const val KEY_SERVER_URL = "server_url"
         const val KEY_WS_URL = "ws_url"
@@ -73,5 +103,10 @@ class SecureStorage(context: Context) {
         const val KEY_TOKEN_EXPIRES_AT = "token_expires_at"
         const val KEY_HEARTBEAT_SECONDS = "heartbeat_seconds"
         const val KEY_AUTO_RECONNECT = "auto_reconnect"
+        const val KEY_SESSION_TOKEN = "account_session_token"
+        const val KEY_ACCOUNT_ID = "account_id"
+        const val KEY_ACCOUNT_EMAIL = "account_email"
+        const val KEY_ACCOUNT_NAME = "account_name"
+        const val KEY_ACCOUNT_VERIFIED = "account_verified"
     }
 }

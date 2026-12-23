@@ -3,9 +3,10 @@ package com.jarvis.companion.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Dashboard
-import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -23,11 +24,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import com.jarvis.companion.data.AiProvider
+import com.jarvis.companion.data.ApiKeyStorage
 import com.jarvis.companion.data.DeviceInfo
 import com.jarvis.companion.data.JarvisApiClient
 import com.jarvis.companion.data.PairedCredentials
 import com.jarvis.companion.data.SecureStorage
 import com.jarvis.companion.network.JarvisWebSocketManager
+import com.jarvis.companion.ui.screens.AccountProfile
+import com.jarvis.companion.ui.screens.AccountScreen
+import com.jarvis.companion.ui.screens.AgentChatEntry
+import com.jarvis.companion.ui.screens.AgentGoalEntry
+import com.jarvis.companion.ui.screens.AgentScreen
 import com.jarvis.companion.ui.screens.ApiKeyManagerScreen
 import com.jarvis.companion.ui.screens.DashboardScreen
 import com.jarvis.companion.ui.screens.DeviceInfoScreen
@@ -38,7 +46,7 @@ import com.jarvis.companion.ui.theme.JarvisCompanionTheme
 import kotlinx.coroutines.launch
 
 private enum class Route {
-    WELCOME, PAIR, DASHBOARD, DEVICE_INFO, API_KEYS, SETTINGS
+    WELCOME, PAIR, DASHBOARD, AGENT, ACCOUNT, DEVICE_INFO, API_KEYS, SETTINGS
 }
 
 @Composable
@@ -46,6 +54,7 @@ fun JarvisCompanionApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val storage = remember { SecureStorage(context) }
+    val keyStorage = remember { ApiKeyStorage(context) }
     val api = remember { JarvisApiClient() }
 
     var credentials by remember { mutableStateOf<PairedCredentials?>(storage.loadCredentials()) }
@@ -55,6 +64,31 @@ fun JarvisCompanionApp() {
     var isPairing by remember { mutableStateOf(false) }
     var heartbeatSeconds by remember { mutableIntStateOf(storage.getHeartbeatIntervalSeconds()) }
     var autoReconnect by remember { mutableStateOf(storage.isAutoReconnectEnabled()) }
+
+    // Agent state (Phase 2B)
+    var chatMessages by remember { mutableStateOf<List<AgentChatEntry>>(emptyList()) }
+    var agentGoals by remember { mutableStateOf<List<AgentGoalEntry>>(emptyList()) }
+    var agentBusy by remember { mutableStateOf(false) }
+    var agentError by remember { mutableStateOf<String?>(null) }
+
+    // Multi-user account state (Phase M4)
+    var accountToken by remember { mutableStateOf(storage.loadAccountToken()) }
+    var accountProfile by remember { mutableStateOf<AccountProfile?>(storage.loadAccountProfile()) }
+    var accountBusy by remember { mutableStateOf(false) }
+    var accountError by remember { mutableStateOf<String?>(null) }
+
+    val defaultServerUrl = "https://jarvis-ai-545601576045.asia-south1.run.app"
+    val activeServerUrl = credentials?.serverUrl ?: defaultServerUrl
+
+    fun refreshAgent() {
+        scope.launch {
+            agentBusy = true
+            agentError = null
+            api.fetchMessages(activeServerUrl).onSuccess { chatMessages = it }.onFailure { agentError = it.message }
+            api.fetchGoals(activeServerUrl).onSuccess { agentGoals = it }.onFailure { agentError = agentError ?: it.message }
+            agentBusy = false
+        }
+    }
 
     val wsManager = remember {
         JarvisWebSocketManager(
@@ -76,13 +110,14 @@ fun JarvisCompanionApp() {
         if (creds != null) {
             wsManager.connect(creds)
             api.fetchMyDevice(creds).onSuccess { deviceInfo = it }
+            refreshAgent()
         } else {
             wsManager.disconnect()
         }
     }
 
     JarvisCompanionTheme {
-        val showBottomNav = route in listOf(Route.DASHBOARD, Route.DEVICE_INFO, Route.API_KEYS, Route.SETTINGS)
+        val showBottomNav = route in listOf(Route.DASHBOARD, Route.AGENT, Route.ACCOUNT, Route.API_KEYS, Route.SETTINGS, Route.DEVICE_INFO)
         Scaffold(
             bottomBar = {
                 if (showBottomNav) {
@@ -91,21 +126,30 @@ fun JarvisCompanionApp() {
                             NavigationBarItem(
                                 selected = route == Route.DASHBOARD,
                                 onClick = { route = Route.DASHBOARD },
-                                icon = { Icon(Icons.Rounded.Dashboard, contentDescription = "Dashboard") },
-                                label = { Text("Dashboard") }
+                                icon = { Icon(Icons.Rounded.Dashboard, contentDescription = "Home") },
+                                label = { Text("Home") }
                             )
                             NavigationBarItem(
-                                selected = route == Route.DEVICE_INFO,
-                                onClick = { route = Route.DEVICE_INFO },
-                                icon = { Icon(Icons.Rounded.Devices, contentDescription = "Device") },
-                                label = { Text("Device") }
+                                selected = route == Route.AGENT,
+                                onClick = {
+                                    route = Route.AGENT
+                                    refreshAgent()
+                                },
+                                icon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = "Agent") },
+                                label = { Text("Agent") }
                             )
                         }
                         NavigationBarItem(
+                            selected = route == Route.ACCOUNT,
+                            onClick = { route = Route.ACCOUNT },
+                            icon = { Icon(Icons.Rounded.Person, contentDescription = "Account") },
+                            label = { Text("Account") }
+                        )
+                        NavigationBarItem(
                             selected = route == Route.API_KEYS,
                             onClick = { route = Route.API_KEYS },
-                            icon = { Icon(Icons.Rounded.Key, contentDescription = "API Keys") },
-                            label = { Text("API Keys") }
+                            icon = { Icon(Icons.Rounded.Key, contentDescription = "Keys") },
+                            label = { Text("Keys") }
                         )
                         if (credentials != null) {
                             NavigationBarItem(
@@ -173,6 +217,104 @@ fun JarvisCompanionApp() {
                             }
                         )
                     }
+
+                    Route.AGENT -> AgentScreen(
+                        messages = chatMessages,
+                        goals = agentGoals,
+                        isBusy = agentBusy,
+                        errorMessage = agentError,
+                        onSendMessage = { text ->
+                            scope.launch {
+                                agentBusy = true
+                                agentError = null
+                                val geminiKey = keyStorage.readApiKeyForTest(AiProvider.GEMINI)
+                                api.sendChat(activeServerUrl, text, geminiKey)
+                                    .onFailure { agentError = it.message }
+                                api.fetchMessages(activeServerUrl).onSuccess { chatMessages = it }
+                                agentBusy = false
+                            }
+                        },
+                        onCreateGoal = { goal ->
+                            scope.launch {
+                                agentBusy = true
+                                agentError = null
+                                api.createGoal(activeServerUrl, goal)
+                                    .onFailure { agentError = it.message }
+                                api.fetchGoals(activeServerUrl).onSuccess { agentGoals = it }
+                                agentBusy = false
+                            }
+                        },
+                        onStepGoal = { goalId ->
+                            scope.launch {
+                                agentBusy = true
+                                agentError = null
+                                api.stepGoal(activeServerUrl, goalId)
+                                    .onFailure { agentError = it.message }
+                                api.fetchGoals(activeServerUrl).onSuccess { agentGoals = it }
+                                agentBusy = false
+                            }
+                        },
+                        onStopGoal = { goalId ->
+                            scope.launch {
+                                agentBusy = true
+                                api.stopGoal(activeServerUrl, goalId)
+                                    .onFailure { agentError = it.message }
+                                api.fetchGoals(activeServerUrl).onSuccess { agentGoals = it }
+                                agentBusy = false
+                            }
+                        },
+                        onRefresh = { refreshAgent() }
+                    )
+
+                    Route.ACCOUNT -> AccountScreen(
+                        profile = accountProfile,
+                        isLoading = accountBusy,
+                        errorMessage = accountError,
+                        onLogin = { email, password ->
+                            scope.launch {
+                                accountBusy = true
+                                accountError = null
+                                api.login(activeServerUrl, email, password)
+                                    .onSuccess { (tok, prof) ->
+                                        storage.saveAccountSession(tok, prof)
+                                        accountToken = tok
+                                        accountProfile = prof
+                                    }
+                                    .onFailure { accountError = it.message }
+                                accountBusy = false
+                            }
+                        },
+                        onRegister = { email, password, name ->
+                            scope.launch {
+                                accountBusy = true
+                                accountError = null
+                                api.register(activeServerUrl, email, password, name)
+                                    .onSuccess { (tok, prof) ->
+                                        storage.saveAccountSession(tok, prof)
+                                        accountToken = tok
+                                        accountProfile = prof
+                                    }
+                                    .onFailure { accountError = it.message }
+                                accountBusy = false
+                            }
+                        },
+                        onLogout = {
+                            scope.launch {
+                                accountToken?.let { api.logout(activeServerUrl, it) }
+                                storage.clearAccountSession()
+                                accountToken = null
+                                accountProfile = null
+                            }
+                        },
+                        onLogoutAll = { revokeDevices ->
+                            scope.launch {
+                                accountToken?.let { api.logoutAll(activeServerUrl, it, revokeDevices) }
+                                storage.clearAccountSession()
+                                accountToken = null
+                                accountProfile = null
+                            }
+                        }
+                    )
 
                     Route.DEVICE_INFO -> credentials?.let { creds ->
                         DeviceInfoScreen(credentials = creds, deviceInfo = deviceInfo)

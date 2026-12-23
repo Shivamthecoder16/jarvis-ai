@@ -95,7 +95,7 @@ fun DashboardScreen(
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.weight(1f).height(48.dp)
             ) {
-                Text("Send Heartbeat")
+                Text("Heartbeat")
             }
             OutlinedButton(
                 onClick = onReconnect,
@@ -111,7 +111,71 @@ fun DashboardScreen(
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier.fillMaxWidth().height(48.dp)
         ) {
-            Text("Verify Device Token (/api/devices/me)")
+            Text("Verify Device Connection")
+        }
+
+        // Phase 4: Visible, opt-in Screen Use & Device Control status
+        val context = androidx.compose.ui.platform.LocalContext.current
+        var armed by androidx.compose.runtime.remember {
+            androidx.compose.runtime.mutableStateOf(com.jarvis.companion.agent.JarvisAccessibilityService.isArmed())
+        }
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Screen Use & Device Control", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        text = if (armed) "● Armed" else "● Off",
+                        color = if (armed) JarvisEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+                Text(
+                    text = "Opt-in only. Banking, UPI, OTP, and password screens are automatically blocked.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = {
+                            if (armed) {
+                                com.jarvis.companion.agent.JarvisAccessibilityService.emergencyStop()
+                                armed = false
+                            } else {
+                                com.jarvis.companion.agent.JarvisAccessibilityService.arm()
+                                armed = true
+                            }
+                        },
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                            containerColor = if (armed) JarvisRose else MaterialTheme.colorScheme.primary
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f).height(44.dp)
+                    ) {
+                        Text(if (armed) "Stop" else "Arm Session")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                )
+                            }
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f).height(44.dp)
+                    ) {
+                        Text("Accessibility")
+                    }
+                }
+            }
         }
     }
 }

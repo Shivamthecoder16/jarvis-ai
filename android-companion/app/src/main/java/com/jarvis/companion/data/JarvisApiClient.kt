@@ -115,4 +115,194 @@ class JarvisApiClient(
         }
         return trimmed
     }
+
+    // --- Phase 2B: Agent Chat & Goal Controls ---
+    suspend fun fetchMessages(serverUrl: String, limit: Int = 30): Result<List<com.jarvis.companion.ui.screens.AgentChatEntry>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val base = normalizeHttpsUrl(serverUrl)
+                val req = Request.Builder().url("$base/api/messages?limit=$limit").get().build()
+                client.newCall(req).execute().use { resp ->
+                    val body = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) throw IllegalStateException("Messages failed (HTTP ${resp.code})")
+                    val arr = JSONObject(body).optJSONArray("messages")
+                    buildList {
+                        if (arr != null) {
+                            for (i in 0 until arr.length()) {
+                                val m = arr.getJSONObject(i)
+                                add(
+                                    com.jarvis.companion.ui.screens.AgentChatEntry(
+                                        role = m.optString("role", "assistant"),
+                                        content = m.optString("content", ""),
+                                        mode = m.optString("mode", "demo")
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+    suspend fun sendChat(serverUrl: String, message: String, geminiApiKey: String? = null): Result<String> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val base = normalizeHttpsUrl(serverUrl)
+                val payload = JSONObject().put("message", message)
+                val reqBuilder = Request.Builder()
+                    .url("$base/api/chat")
+                    .post(payload.toString().toRequestBody(jsonMedia))
+                if (!geminiApiKey.isNullOrBlank()) {
+                    reqBuilder.header("X-Gemini-API-Key", geminiApiKey.trim())
+                }
+                client.newCall(reqBuilder.build()).execute().use { resp ->
+                    val body = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) {
+                        val detail = runCatching { JSONObject(body).optString("detail") }.getOrDefault("")
+                        throw IllegalStateException(detail.ifBlank { "Chat failed (HTTP ${resp.code})" })
+                    }
+                    JSONObject(body).optString("reply", "Done.")
+                }
+            }
+        }
+
+    suspend fun fetchGoals(serverUrl: String): Result<List<com.jarvis.companion.ui.screens.AgentGoalEntry>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val base = normalizeHttpsUrl(serverUrl)
+                val req = Request.Builder().url("$base/api/agent/goals").get().build()
+                client.newCall(req).execute().use { resp ->
+                    val body = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) throw IllegalStateException("Goals failed (HTTP ${resp.code})")
+                    val arr = JSONObject(body).optJSONArray("goals")
+                    buildList {
+                        if (arr != null) {
+                            for (i in 0 until arr.length()) {
+                                val g = arr.getJSONObject(i)
+                                add(
+                                    com.jarvis.companion.ui.screens.AgentGoalEntry(
+                                        id = g.getString("id"),
+                                        goal = g.optString("goal", ""),
+                                        status = g.optString("status", "planned"),
+                                        summary = g.optString("summary", "")
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+    suspend fun createGoal(serverUrl: String, goal: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val base = normalizeHttpsUrl(serverUrl)
+                val payload = JSONObject().put("goal", goal).put("model_route", "auto").put("max_steps", 10)
+                val req = Request.Builder().url("$base/api/agent/goals").post(payload.toString().toRequestBody(jsonMedia)).build()
+                client.newCall(req).execute().use { resp ->
+                    val body = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) {
+                        val detail = runCatching { JSONObject(body).optString("detail") }.getOrDefault("")
+                        throw IllegalStateException(detail.ifBlank { "Plan failed (HTTP ${resp.code})" })
+                    }
+                }
+            }
+        }
+
+    suspend fun stepGoal(serverUrl: String, goalId: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val base = normalizeHttpsUrl(serverUrl)
+                val req = Request.Builder().url("$base/api/agent/goals/$goalId/step").post("{}".toRequestBody(jsonMedia)).build()
+                client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) throw IllegalStateException("Step failed (HTTP ${resp.code})")
+                }
+            }
+        }
+
+    suspend fun stopGoal(serverUrl: String, goalId: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val base = normalizeHttpsUrl(serverUrl)
+                val req = Request.Builder().url("$base/api/agent/goals/$goalId/stop").post("{}".toRequestBody(jsonMedia)).build()
+                client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) throw IllegalStateException("Stop failed (HTTP ${resp.code})")
+                }
+            }
+        }
+
+    // --- Phase M4: Multi-User Account Auth ---
+    suspend fun login(
+        serverUrl: String,
+        email: String,
+        password: String
+    ): Result<Pair<String, com.jarvis.companion.ui.screens.AccountProfile>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = normalizeHttpsUrl(serverUrl)
+            val payload = JSONObject().put("email", email).put("password", password)
+            val req = Request.Builder().url("$base/api/auth/login").post(payload.toString().toRequestBody(jsonMedia)).build()
+            parseAuthResponse(req)
+        }
+    }
+
+    suspend fun register(
+        serverUrl: String,
+        email: String,
+        password: String,
+        displayName: String
+    ): Result<Pair<String, com.jarvis.companion.ui.screens.AccountProfile>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = normalizeHttpsUrl(serverUrl)
+            val payload = JSONObject().put("email", email).put("password", password).put("display_name", displayName)
+            val req = Request.Builder().url("$base/api/auth/register").post(payload.toString().toRequestBody(jsonMedia)).build()
+            parseAuthResponse(req)
+        }
+    }
+
+    suspend fun logout(serverUrl: String, sessionToken: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = normalizeHttpsUrl(serverUrl)
+            val req = Request.Builder()
+                .url("$base/api/auth/logout")
+                .header("Authorization", "Bearer $sessionToken")
+                .post("{}".toRequestBody(jsonMedia))
+                .build()
+            client.newCall(req).execute().use { /* best effort */ }
+        }
+    }
+
+    suspend fun logoutAll(serverUrl: String, sessionToken: String, revokeDevices: Boolean): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val base = normalizeHttpsUrl(serverUrl)
+                val payload = JSONObject().put("revoke_devices", revokeDevices)
+                val req = Request.Builder()
+                    .url("$base/api/auth/logout-all")
+                    .header("Authorization", "Bearer $sessionToken")
+                    .post(payload.toString().toRequestBody(jsonMedia))
+                    .build()
+                client.newCall(req).execute().use { /* best effort */ }
+            }
+        }
+
+    private fun parseAuthResponse(req: Request): Pair<String, com.jarvis.companion.ui.screens.AccountProfile> {
+        client.newCall(req).execute().use { resp ->
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                val detail = runCatching { JSONObject(body).optString("detail") }.getOrDefault("")
+                throw IllegalStateException(detail.ifBlank { "Auth failed (HTTP ${resp.code})" })
+            }
+            val json = JSONObject(body)
+            val u = json.getJSONObject("user")
+            val token = json.getJSONObject("session").getString("access_token")
+            val profile = com.jarvis.companion.ui.screens.AccountProfile(
+                id = u.getString("id"),
+                email = u.optString("email", ""),
+                displayName = u.optString("display_name", ""),
+                emailVerified = u.optBoolean("email_verified", false)
+            )
+            return Pair(token, profile)
+        }
+    }
 }

@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">JARVIS Companion</string>
+    <string name="accessibility_service_desc">Optional screen inspection for JARVIS Companion. Disabled until you explicitly arm a session; automatically blocks banking, UPI, OTP, and password screens.</string>
 </resources>
