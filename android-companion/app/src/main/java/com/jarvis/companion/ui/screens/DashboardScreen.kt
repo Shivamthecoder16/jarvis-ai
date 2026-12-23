@@ -50,47 +50,40 @@ fun DashboardScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Text(
-            text = "Connection Dashboard",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
-
-        Card(
-            colors = CardDefaults.cardColors(containerColor = JarvisSurface),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(credentials.deviceName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text(telemetry.state.name, color = stateColor, fontWeight = FontWeight.Bold)
-                }
-                Text("Device ID: ${credentials.deviceId}", color = JarvisTextSecondary)
-                Text("Server: ${credentials.serverUrl}", color = JarvisTextSecondary)
-                Text("WebSocket: ${credentials.wsUrl}", color = JarvisTextSecondary)
-            }
+            Text(
+                text = credentials.deviceName,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "● ${telemetry.state.name.lowercase().replaceFirstChar { it.uppercase() }}",
+                color = stateColor,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium
+            )
         }
 
         Card(
-            colors = CardDefaults.cardColors(containerColor = JarvisSurface),
-            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Heartbeat Telemetry", fontWeight = FontWeight.SemiBold, color = JarvisCyan)
-                Text("Last Heartbeat Ack: ${telemetry.lastHeartbeatAt}", color = JarvisTextSecondary)
-                Text("Last Server Time: ${telemetry.lastServerTime}", color = JarvisTextSecondary)
-                Text("Reconnect Attempt: ${telemetry.reconnectAttempt}", color = JarvisTextSecondary)
+                Text("Connection", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+                Text("Device ID: ${credentials.deviceId}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Text("Server: ${credentials.serverUrl}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Text("Last heartbeat: ${telemetry.lastHeartbeatAt}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Text("Reconnect attempt: ${telemetry.reconnectAttempt}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 if (!telemetry.lastError.isNullOrBlank()) {
-                    Text("Last Error: ${telemetry.lastError}", color = JarvisRose)
+                    Text("Error: ${telemetry.lastError}", color = JarvisRose, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
