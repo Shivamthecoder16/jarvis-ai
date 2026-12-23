@@ -1,0 +1,37 @@
+# Secrets & environment files (NEVER commit)
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.jks
+*.keystore
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+backend/vendor/
+backend/*.db
+backend/*.db-wal
+backend/*.db-shm
+backend/*.db.json
+
+# Node / Vite
+frontend/node_modules/
+frontend/dist/
+
+# Android / Gradle build outputs
+android-companion/.gradle/
+android-companion/build/
+android-companion/app/build/
+android-companion/local.properties
+*.apk
+*.aab
+
+# OS / IDE
+.DS_Store
+.idea/
+.vscode/

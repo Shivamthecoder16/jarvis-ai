@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.JarvisCompanion" parent="android:Theme.Material.NoActionBar" />
+</resources>
