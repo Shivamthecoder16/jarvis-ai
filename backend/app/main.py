@@ -41,10 +41,15 @@ def create_app(app_settings: Settings | None = None, db_path: str | None = None)
     cfg = app_settings or default_settings
     db = Database(db_path or cfg.db_path)
 
+    from app.devices import DeviceManager, build_devices_router
+    from app.agent.agent_engine import AutonomousAgentEngine
+    from app.auth import MultiUserService, build_auth_router
+
+    device_manager = DeviceManager(db)
     notes_service = NotesService(db)
     tasks_service = TasksService(db)
     memory = MemoryManager(db)
-    registry = build_default_registry(db, notes_service, tasks_service, memory)
+    registry = build_default_registry(db, notes_service, tasks_service, memory, device_manager=device_manager)
     permissions = PermissionManager(db)
     recovery = ErrorRecoverySystem(max_retries=cfg.max_retries)
     planner = TaskPlanner()
@@ -61,16 +66,13 @@ def create_app(app_settings: Settings | None = None, db_path: str | None = None)
         allow_headers=["*"],
     )
 
-    from app.devices import DeviceManager, build_devices_router
-    from app.agent.agent_engine import AutonomousAgentEngine
-    from app.auth import MultiUserService, build_auth_router
-    device_manager = DeviceManager(db)
     agent_engine = AutonomousAgentEngine(db, executor)
     multi_user = MultiUserService(db)
 
     # Expose services on app.state for testing and extensibility
     app.state.db = db
     app.state.registry = registry
+    app.state.device_manager = device_manager
     app.state.permissions = permissions
     app.state.memory = memory
     app.state.notes = notes_service

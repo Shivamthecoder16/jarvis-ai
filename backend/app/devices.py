@@ -61,25 +61,74 @@ class PairingRateLimiter:
 
 
 class DeviceConnectionHub:
-    """Tracks active WebSocket connections per device_id for online/offline monitoring & revocation."""
+    """Tracks active WebSocket connections per device_id, correlates command_result replies, and logs diagnostics."""
 
     def __init__(self) -> None:
+        import asyncio as _asyncio
+        self._asyncio = _asyncio
         self._connections: dict[str, WebSocket] = {}
+        self._pending: dict[str, Any] = {}
+        self._diagnostics: deque[dict[str, Any]] = deque(maxlen=80)
+        self._loop: Any = None
         self._lock = threading.Lock()
+
+    def record_diagnostic(self, stage: str, ok: bool, detail: str, command_id: str | None = None, device_id: str | None = None) -> None:
+        entry: dict[str, Any] = {
+            "timestamp": utc_now_iso(),
+            "stage": stage,
+            "ok": bool(ok),
+            "detail": str(detail)[:300],
+        }
+        if command_id:
+            entry["command_id"] = command_id
+        if device_id:
+            entry["device_id"] = device_id
+        with self._lock:
+            self._diagnostics.append(entry)
+
+    def get_diagnostics(self, limit: int = 40) -> list[dict[str, Any]]:
+        with self._lock:
+            items = list(self._diagnostics)
+        return items[-max(1, min(limit, 80)):]
+
+    def get_online_device_ids(self) -> list[str]:
+        with self._lock:
+            return list(self._connections.keys())
 
     def set_connected(self, device_id: str, ws: WebSocket) -> None:
         with self._lock:
             self._connections[device_id] = ws
+            try:
+                self._loop = self._asyncio.get_running_loop()
+            except RuntimeError:
+                pass
+        self.record_diagnostic("device_connected", True, "Authenticated WebSocket connected.", device_id=device_id)
 
     def set_disconnected(self, device_id: str, ws: WebSocket | None = None) -> None:
         with self._lock:
             existing = self._connections.get(device_id)
             if ws is None or existing is ws:
                 self._connections.pop(device_id, None)
+        self.record_diagnostic("device_disconnected", False, "WebSocket disconnected.", device_id=device_id)
 
     def is_online(self, device_id: str) -> bool:
         with self._lock:
             return device_id in self._connections
+
+    def resolve_command_result(self, command_id: str, result: dict[str, Any]) -> bool:
+        ok = bool(result.get("ok")) or str(result.get("status", "")).lower() in ("ok", "launched", "completed", "success")
+        self.record_diagnostic(
+            "android_execution_result",
+            ok,
+            f"status={result.get('status')} app={result.get('app_name') or result.get('package_name') or ''} msg={result.get('message') or result.get('error') or ''}".strip(),
+            command_id=command_id,
+        )
+        with self._lock:
+            fut = self._pending.pop(command_id, None)
+        if fut is not None and not fut.done():
+            fut.set_result(result)
+            return True
+        return False
 
     async def send_json(self, device_id: str, payload: dict[str, Any]) -> bool:
         with self._lock:
@@ -92,6 +141,105 @@ class DeviceConnectionHub:
         except Exception:
             self.set_disconnected(device_id, ws)
             return False
+
+    async def dispatch_and_wait(
+        self,
+        device_id: str,
+        cmd_type: str,
+        payload: dict[str, Any],
+        command_id: str | None = None,
+        timeout: float = 12.0,
+    ) -> dict[str, Any]:
+        cmd_id = (command_id or f"cmd_{uuid.uuid4().hex[:10]}").strip()
+        if not self.is_online(device_id):
+            self.record_diagnostic("device_online_check", False, f"Device '{device_id}' is offline.", command_id=cmd_id, device_id=device_id)
+            return {
+                "command_id": cmd_id,
+                "status": "device_offline",
+                "ok": False,
+                "error": f"Device '{device_id}' is not connected via WebSocket.",
+                "executed_at": utc_now_iso(),
+            }
+
+        self.record_diagnostic("device_online_check", True, f"Device '{device_id}' is online.", command_id=cmd_id, device_id=device_id)
+        envelope = {
+            "id": cmd_id,
+            "command_id": cmd_id,
+            "type": cmd_type,
+            "payload": payload,
+            "requires_approval": cmd_type in ("approval_request", "ui_inspect_request"),
+            "server_time": utc_now_iso(),
+        }
+        loop = self._asyncio.get_running_loop()
+        fut = loop.create_future()
+        with self._lock:
+            self._pending[cmd_id] = fut
+
+        sent = await self.send_json(device_id, envelope)
+        if not sent:
+            with self._lock:
+                self._pending.pop(cmd_id, None)
+            self.record_diagnostic("command_sent", False, f"Failed to send '{cmd_type}' over WebSocket.", command_id=cmd_id, device_id=device_id)
+            return {
+                "command_id": cmd_id,
+                "status": "send_failed",
+                "ok": False,
+                "error": "Failed to send command over WebSocket (device disconnected).",
+                "executed_at": utc_now_iso(),
+            }
+
+        self.record_diagnostic("command_sent", True, f"Sent '{cmd_type}' payload={payload}.", command_id=cmd_id, device_id=device_id)
+        try:
+            result = await self._asyncio.wait_for(fut, timeout=timeout)
+            return result
+        except self._asyncio.TimeoutError:
+            with self._lock:
+                self._pending.pop(cmd_id, None)
+            self.record_diagnostic("android_execution_result", False, f"Timed out after {timeout}s waiting for Android result.", command_id=cmd_id, device_id=device_id)
+            return {
+                "command_id": cmd_id,
+                "status": "timeout",
+                "ok": False,
+                "error": f"Timed out after {timeout}s waiting for Android Companion confirmation.",
+                "executed_at": utc_now_iso(),
+            }
+
+    def dispatch_command_sync(
+        self,
+        device_id: str,
+        cmd_type: str,
+        payload: dict[str, Any],
+        command_id: str | None = None,
+        timeout: float = 12.0,
+    ) -> dict[str, Any]:
+        cmd_id = (command_id or f"cmd_{uuid.uuid4().hex[:10]}").strip()
+        with self._lock:
+            loop = self._loop
+            online = device_id in self._connections
+        if not online or loop is None or loop.is_closed():
+            self.record_diagnostic("device_online_check", False, f"Device '{device_id}' is offline (no active WebSocket).", command_id=cmd_id, device_id=device_id)
+            return {
+                "command_id": cmd_id,
+                "status": "device_offline",
+                "ok": False,
+                "error": f"Device '{device_id}' is not currently connected via WebSocket.",
+                "executed_at": utc_now_iso(),
+            }
+        future = self._asyncio.run_coroutine_threadsafe(
+            self.dispatch_and_wait(device_id, cmd_type, payload, command_id=cmd_id, timeout=timeout),
+            loop,
+        )
+        try:
+            return future.result(timeout=timeout + 2.0)
+        except Exception as exc:
+            self.record_diagnostic("android_execution_result", False, f"Sync dispatch error: {type(exc).__name__}: {exc}", command_id=cmd_id, device_id=device_id)
+            return {
+                "command_id": cmd_id,
+                "status": "error",
+                "ok": False,
+                "error": f"{type(exc).__name__}: {exc}",
+                "executed_at": utc_now_iso(),
+            }
 
     async def disconnect_device(self, device_id: str, code: int = 4401, reason: str = "Device revoked") -> None:
         with self._lock:
@@ -491,10 +639,13 @@ def build_devices_router(device_manager: DeviceManager) -> APIRouter:
                     )
                 elif msg_type == "command_result":
                     device_manager.touch_heartbeat(device_id)
+                    cmd_id = str(msg.get("command_id") or msg.get("id") or "")
+                    if cmd_id:
+                        device_manager.hub.resolve_command_result(cmd_id, msg)
                     await websocket.send_json(
                         {
                             "type": "command_ack",
-                            "command_id": msg.get("command_id"),
+                            "command_id": cmd_id,
                             "status": msg.get("status", "received"),
                             "server_time": utc_now_iso(),
                         }
@@ -511,5 +662,14 @@ def build_devices_router(device_manager: DeviceManager) -> APIRouter:
             pass
         finally:
             device_manager.hub.set_disconnected(device_id, websocket)
+
+    @router.get("/api/agent/diagnostics")
+    async def agent_diagnostics(limit: int = 40) -> dict[str, Any]:
+        online_ids = device_manager.hub.get_online_device_ids()
+        return {
+            "online_device_ids": online_ids,
+            "online_count": len(online_ids),
+            "events": device_manager.hub.get_diagnostics(limit=limit),
+        }
 
     return router

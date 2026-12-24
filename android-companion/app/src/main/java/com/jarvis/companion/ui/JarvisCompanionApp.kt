@@ -80,6 +80,7 @@ import com.jarvis.companion.network.JarvisWebSocketManager
 import com.jarvis.companion.ui.screens.AccountProfile
 import com.jarvis.companion.ui.screens.AccountScreen
 import com.jarvis.companion.ui.screens.AgentChatEntry
+import com.jarvis.companion.ui.screens.AgentDiagnosticsScreen
 import com.jarvis.companion.ui.screens.AgentGoalEntry
 import com.jarvis.companion.ui.screens.ApiKeyManagerScreen
 import com.jarvis.companion.ui.screens.ChatWorkspaceScreen
@@ -91,7 +92,7 @@ import com.jarvis.companion.ui.theme.JarvisCompanionTheme
 import kotlinx.coroutines.launch
 
 private enum class SubRoute {
-    WORKSPACE, DEVICES, DEVICE_INFO, API_KEYS, ACCOUNT, SETTINGS, PAIR
+    WORKSPACE, DEVICES, DEVICE_INFO, DIAGNOSTICS, API_KEYS, ACCOUNT, SETTINGS, PAIR
 }
 
 @Composable
@@ -375,6 +376,10 @@ fun JarvisCompanionApp() {
                     subRoute = SubRoute.DEVICES
                     closeIfPhone()
                 }
+                SidebarNavRow(Icons.Rounded.AutoAwesome, "Agent Diagnostics", subRoute == SubRoute.DIAGNOSTICS) {
+                    subRoute = SubRoute.DIAGNOSTICS
+                    closeIfPhone()
+                }
                 SidebarNavRow(Icons.Rounded.Key, "API Keys", subRoute == SubRoute.API_KEYS) {
                     subRoute = SubRoute.API_KEYS
                     closeIfPhone()
@@ -648,6 +653,21 @@ fun JarvisCompanionApp() {
 
                     SubRoute.DEVICE_INFO -> SubPageScaffold("Device Info", { subRoute = SubRoute.DEVICES }) {
                         credentials?.let { DeviceInfoScreen(it, deviceInfo) }
+                    }
+
+                    SubRoute.DIAGNOSTICS -> SubPageScaffold("Agent Diagnostics", { subRoute = SubRoute.WORKSPACE }) {
+                        AgentDiagnosticsScreen(
+                            telemetry = telemetry,
+                            onTestLaunch = { type, pkg, appName ->
+                                val cmdId = "diag_${System.currentTimeMillis()}"
+                                val payload = org.json.JSONObject()
+                                    .put("package_name", pkg)
+                                    .put("package", pkg)
+                                    .put("app_name", appName)
+                                    .put("page", "main")
+                                deviceExecutor.execute(cmdId, type, payload)
+                            }
+                        )
                     }
 
                     SubRoute.API_KEYS -> SubPageScaffold("API Key Manager", { subRoute = SubRoute.WORKSPACE }) {
