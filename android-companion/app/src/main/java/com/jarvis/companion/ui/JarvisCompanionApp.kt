@@ -143,7 +143,7 @@ fun JarvisCompanionApp() {
     var agentGoals by remember { mutableStateOf<List<AgentGoalEntry>>(emptyList()) }
     var workspaceError by remember { mutableStateOf<String?>(null) }
 
-    val defaultServerUrl = "https://jarvis-ai-545601576045.asia-south1.run.app"
+    val defaultServerUrl = "https://jarvis-ai-api-atws.onrender.com"
     val activeServerUrl = credentials?.serverUrl ?: defaultServerUrl
     val deviceExecutor = remember { com.jarvis.companion.agent.AndroidDeviceExecutor(context.applicationContext) }
 
