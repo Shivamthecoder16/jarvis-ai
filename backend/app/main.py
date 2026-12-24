@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, File, Header, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, Header, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -66,10 +66,17 @@ def create_app(app_settings: Settings | None = None, db_path: str | None = None)
         allow_headers=["*"],
     )
 
-    from app.security_middleware import PublicSecurityMiddleware, SlidingWindowRateLimiter
+    from app.security_middleware import (
+        DailyFreeQuotaTracker,
+        PublicSecurityMiddleware,
+        SlidingWindowRateLimiter,
+        client_ip_from_request,
+    )
     public_limiter = SlidingWindowRateLimiter()
-    app.add_middleware(PublicSecurityMiddleware, limiter=public_limiter)
+    daily_quota = DailyFreeQuotaTracker()
+    app.add_middleware(PublicSecurityMiddleware, limiter=public_limiter, daily_quota=daily_quota)
     app.state.rate_limiter = public_limiter
+    app.state.daily_quota = daily_quota
 
     agent_engine = AutonomousAgentEngine(db, executor)
     multi_user = MultiUserService(db)
@@ -91,6 +98,10 @@ def create_app(app_settings: Settings | None = None, db_path: str | None = None)
 
     app.include_router(build_devices_router(device_manager))
     app.include_router(build_auth_router(multi_user))
+
+    @app.get("/api/quota")
+    def get_daily_quota(request: Request) -> dict[str, Any]:
+        return daily_quota.status(client_ip_from_request(request))
 
     @app.get("/api/health")
     def health() -> dict[str, str]:
