@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -98,6 +100,7 @@ fun JarvisCompanionApp() {
     val storage = remember { SecureStorage(context) }
     val keyStorage = remember { ApiKeyStorage(context) }
     val api = remember { JarvisApiClient() }
+    val localConvStore = remember { com.jarvis.companion.data.LocalConversationStore(context) }
 
     var credentials by remember { mutableStateOf<PairedCredentials?>(storage.loadCredentials()) }
     var deviceInfo by remember { mutableStateOf<DeviceInfo?>(null) }
@@ -115,12 +118,12 @@ fun JarvisCompanionApp() {
     // Workspace state (Gemini / ChatGPT style)
     var subRoute by remember { mutableStateOf(SubRoute.WORKSPACE) }
     var appMode by remember { mutableStateOf(AppMode.CHAT) }
-    var tabletSidebarOpen by remember { mutableStateOf(true) }
+    var tabletSidebarOpen by remember { mutableStateOf(false) }
     val phoneDrawerState = rememberDrawerState(DrawerValue.Closed)
 
     var models by remember { mutableStateOf<List<ModelCatalogItem>>(emptyList()) }
     var selectedModel by remember { mutableStateOf<ModelCatalogItem?>(null) }
-    var conversations by remember { mutableStateOf<List<ConversationSummary>>(emptyList()) }
+    var conversations by remember { mutableStateOf<List<ConversationSummary>>(localConvStore.listConversations()) }
     var activeConversationId by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var renamingConv by remember { mutableStateOf<ConversationSummary?>(null) }
@@ -139,26 +142,31 @@ fun JarvisCompanionApp() {
     fun refreshModels() {
         scope.launch {
             api.fetchModels(activeServerUrl).onSuccess { list ->
-                models = list
-                if (selectedModel == null) {
-                    selectedModel = list.firstOrNull { it.available && !it.isSimulated }
-                        ?: list.firstOrNull { it.available }
+                val availableOnly = list.filter { it.available }
+                models = availableOnly
+                if (selectedModel == null || availableOnly.none { it.id == selectedModel?.id && it.provider == selectedModel?.provider }) {
+                    selectedModel = availableOnly.firstOrNull { !it.isSimulated }
+                        ?: availableOnly.firstOrNull()
                 }
             }
         }
     }
 
     fun refreshConversations(query: String = searchQuery) {
+        val localList = localConvStore.listConversations(query)
+        conversations = localList
         val tok = accountToken ?: return
         scope.launch {
             api.listConversations(activeServerUrl, tok, query)
-                .onSuccess { conversations = it }
+                .onSuccess { remote ->
+                    val mergedIds = remote.map { it.id }.toSet()
+                    conversations = remote + localList.filter { it.id !in mergedIds }
+                }
         }
     }
 
     fun refreshMessagesAndGoals() {
         scope.launch {
-            api.fetchMessages(activeServerUrl).onSuccess { chatMessages = it }
             api.fetchGoals(activeServerUrl).onSuccess { agentGoals = it }
         }
     }
@@ -179,10 +187,7 @@ fun JarvisCompanionApp() {
     LaunchedEffect(activeServerUrl, credentials, accountToken) {
         refreshModels()
         refreshMessagesAndGoals()
-        val tok = accountToken
-        if (tok != null) {
-            refreshConversations("")
-        }
+        refreshConversations("")
         val creds = credentials
         if (creds != null) {
             wsManager.connect(creds)
@@ -193,167 +198,195 @@ fun JarvisCompanionApp() {
     }
 
     val sidebarContent: @Composable (closeIfPhone: () -> Unit) -> Unit = { closeIfPhone ->
-        Column(
-            modifier = Modifier
-                .fillMaxHeight()
-                .width(280.dp)
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.fillMaxHeight().width(280.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("JARVIS", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                TextButton(
-                    onClick = {
-                        activeConversationId = null
-                        chatMessages = emptyList()
-                        workspaceError = null
-                        subRoute = SubRoute.WORKSPACE
-                        appMode = AppMode.CHAT
-                        closeIfPhone()
-                    }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("New Chat")
+                    Text(
+                        "JARVIS",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    TextButton(
+                        onClick = {
+                            activeConversationId = null
+                            chatMessages = emptyList()
+                            workspaceError = null
+                            subRoute = SubRoute.WORKSPACE
+                            appMode = AppMode.CHAT
+                            closeIfPhone()
+                        }
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("New Chat")
+                    }
                 }
-            }
 
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = {
-                    searchQuery = it
-                    refreshConversations(it)
-                },
-                placeholder = { Text("Search chats", style = MaterialTheme.typography.bodySmall) },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                singleLine = true,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = {
+                        searchQuery = it
+                        refreshConversations(it)
+                    },
+                    placeholder = { Text("Search chats", style = MaterialTheme.typography.bodySmall) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
 
-            // Conversation History
-            Text(
-                text = "Chats",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 6.dp, top = 4.dp)
-            )
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                if (accountToken == null) {
-                    item {
-                        Text(
-                            "Sign in under Account to save, rename, search, and sync conversations.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(8.dp)
-                        )
-                    }
-                } else if (conversations.isEmpty()) {
-                    item {
-                        Text(
-                            "No saved conversations yet.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(8.dp)
-                        )
-                    }
-                } else {
-                    items(conversations, key = { it.id }) { conv ->
-                        val isActive = conv.id == activeConversationId && subRoute == SubRoute.WORKSPACE
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isActive) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
-                                .clickable {
-                                    activeConversationId = conv.id
-                                    subRoute = SubRoute.WORKSPACE
-                                    appMode = AppMode.CHAT
-                                    closeIfPhone()
-                                }
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Rounded.ChatBubbleOutline,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Chats",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 6.dp, top = 4.dp)
+                )
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    if (conversations.isEmpty()) {
+                        item {
                             Text(
-                                text = conv.title,
+                                "No conversations yet. Start chatting!",
                                 style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(8.dp)
                             )
-                            IconButton(
-                                onClick = {
-                                    renamingConv = conv
-                                    renameText = conv.title
-                                },
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Icon(Icons.Rounded.Edit, contentDescription = "Rename", modifier = Modifier.size(14.dp))
-                            }
-                            IconButton(
-                                onClick = {
-                                    val tok = accountToken ?: return@IconButton
-                                    scope.launch {
-                                        api.deleteConversation(activeServerUrl, tok, conv.id)
-                                            .onSuccess {
-                                                if (activeConversationId == conv.id) activeConversationId = null
-                                                refreshConversations()
-                                            }
+                        }
+                    } else {
+                        items(conversations, key = { it.id }) { conv ->
+                            val isActive = conv.id == activeConversationId && subRoute == SubRoute.WORKSPACE
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (isActive) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
+                                    .clickable {
+                                        activeConversationId = conv.id
+                                        if (conv.id.startsWith("local_")) {
+                                            chatMessages = localConvStore.getMessages(conv.id)
+                                        }
+                                        workspaceError = null
+                                        subRoute = SubRoute.WORKSPACE
+                                        appMode = AppMode.CHAT
+                                        closeIfPhone()
                                     }
-                                },
-                                modifier = Modifier.size(28.dp)
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Rounded.Delete, contentDescription = "Delete", modifier = Modifier.size(14.dp))
+                                Icon(
+                                    Icons.Rounded.ChatBubbleOutline,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = conv.title,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = {
+                                        renamingConv = conv
+                                        renameText = conv.title
+                                    },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Edit,
+                                        contentDescription = "Rename",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        if (conv.id.startsWith("local_")) {
+                                            localConvStore.deleteConversation(conv.id)
+                                            if (activeConversationId == conv.id) {
+                                                activeConversationId = null
+                                                chatMessages = emptyList()
+                                            }
+                                            refreshConversations()
+                                        } else {
+                                            val tok = accountToken ?: return@IconButton
+                                            scope.launch {
+                                                api.deleteConversation(activeServerUrl, tok, conv.id)
+                                                    .onSuccess {
+                                                        if (activeConversationId == conv.id) {
+                                                            activeConversationId = null
+                                                            chatMessages = emptyList()
+                                                        }
+                                                        refreshConversations()
+                                                    }
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Delete,
+                                        contentDescription = "Delete",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
 
-            SidebarNavRow(Icons.Rounded.FolderOpen, "Projects (Coming Soon)", false) {
-                workspaceError = "Projects folders are planned for Phase 3."
-                subRoute = SubRoute.WORKSPACE
-                closeIfPhone()
-            }
-            SidebarNavRow(Icons.Rounded.Devices, "Devices", subRoute == SubRoute.DEVICES) {
-                subRoute = SubRoute.DEVICES
-                closeIfPhone()
-            }
-            SidebarNavRow(Icons.Rounded.Key, "API Keys", subRoute == SubRoute.API_KEYS) {
-                subRoute = SubRoute.API_KEYS
-                closeIfPhone()
-            }
-            SidebarNavRow(Icons.Rounded.Person, accountProfile?.displayName?.ifBlank { "Account" } ?: "Sign In", subRoute == SubRoute.ACCOUNT) {
-                subRoute = SubRoute.ACCOUNT
-                closeIfPhone()
-            }
-            SidebarNavRow(Icons.Rounded.Settings, "Settings", subRoute == SubRoute.SETTINGS) {
-                subRoute = SubRoute.SETTINGS
-                closeIfPhone()
+                SidebarNavRow(Icons.Rounded.FolderOpen, "Projects (Coming Soon)", false) {
+                    workspaceError = "Projects folders are planned for Phase 3."
+                    subRoute = SubRoute.WORKSPACE
+                    closeIfPhone()
+                }
+                SidebarNavRow(Icons.Rounded.Devices, "Devices", subRoute == SubRoute.DEVICES) {
+                    subRoute = SubRoute.DEVICES
+                    closeIfPhone()
+                }
+                SidebarNavRow(Icons.Rounded.Key, "API Keys", subRoute == SubRoute.API_KEYS) {
+                    subRoute = SubRoute.API_KEYS
+                    closeIfPhone()
+                }
+                SidebarNavRow(Icons.Rounded.Person, accountProfile?.displayName?.ifBlank { "Account" } ?: "Sign In", subRoute == SubRoute.ACCOUNT) {
+                    subRoute = SubRoute.ACCOUNT
+                    closeIfPhone()
+                }
+                SidebarNavRow(Icons.Rounded.Settings, "Settings", subRoute == SubRoute.SETTINGS) {
+                    subRoute = SubRoute.SETTINGS
+                    closeIfPhone()
+                }
             }
         }
     }
 
     JarvisCompanionTheme {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val isTablet = maxWidth >= 600.dp
+            val isTablet = maxWidth >= 840.dp
 
             val mainContent: @Composable () -> Unit = {
                 val toggleSidebar: () -> Unit = {
@@ -381,30 +414,42 @@ fun JarvisCompanionApp() {
                         goals = agentGoals,
                         errorMessage = workspaceError,
                         onSendChat = { text ->
+                            if (isStreaming || text.isBlank()) return@ChatWorkspaceScreen
+                            val cleanText = text.trim()
                             scope.launch {
                                 workspaceError = null
-                                chatMessages = chatMessages + AgentChatEntry(role = "user", content = text)
                                 isStreaming = true
                                 streamingText = ""
                                 streamingStatus = "Thinking..."
-                                val tok = accountToken
-                                if (tok != null && activeConversationId == null) {
-                                    api.createConversation(activeServerUrl, tok, text.take(40))
-                                        .onSuccess {
-                                            activeConversationId = it.id
-                                            refreshConversations()
-                                        }
+                                val modelId = selectedModel?.id
+                                val providerId = selectedModel?.provider
+                                val convId = activeConversationId ?: run {
+                                    val created = localConvStore.createConversation(cleanText.take(40), modelId.orEmpty())
+                                    activeConversationId = created.id
+                                    refreshConversations()
+                                    created.id
+                                }
+                                chatMessages = chatMessages + AgentChatEntry(role = "user", content = cleanText)
+                                if (convId.startsWith("local_")) {
+                                    localConvStore.saveMessages(convId, chatMessages, modelId)
+                                    refreshConversations()
                                 }
                                 val geminiKey = keyStorage.readApiKeyForTest(AiProvider.GEMINI)
                                 api.streamChat(
                                     serverUrl = activeServerUrl,
-                                    message = text,
+                                    message = cleanText,
                                     geminiApiKey = geminiKey,
+                                    provider = providerId,
+                                    model = modelId,
                                     onStatus = { st -> streamingStatus = st },
                                     onDelta = { delta -> streamingText += delta }
                                 ).onSuccess { reply ->
-                                    val modeLabel = selectedModel?.provider ?: "demo"
+                                    val modeLabel = providerId ?: "demo"
                                     chatMessages = chatMessages + AgentChatEntry(role = "assistant", content = reply, mode = modeLabel)
+                                    if (convId.startsWith("local_")) {
+                                        localConvStore.saveMessages(convId, chatMessages, modelId)
+                                        refreshConversations()
+                                    }
                                 }.onFailure { err ->
                                     workspaceError = err.message ?: "Failed to get response."
                                 }
@@ -446,23 +491,41 @@ fun JarvisCompanionApp() {
                             }
                         },
                         onAttachFileContent = { fileName, content ->
+                            if (isStreaming) return@ChatWorkspaceScreen
                             scope.launch {
                                 workspaceError = null
-                                chatMessages = chatMessages + AgentChatEntry(role = "user", content = "Analyze attached file: $fileName")
                                 isStreaming = true
                                 streamingText = ""
                                 streamingStatus = "Analyzing $fileName..."
+                                val modelId = selectedModel?.id
+                                val providerId = selectedModel?.provider
+                                val convId = activeConversationId ?: run {
+                                    val created = localConvStore.createConversation("File: $fileName".take(40), modelId.orEmpty())
+                                    activeConversationId = created.id
+                                    refreshConversations()
+                                    created.id
+                                }
+                                chatMessages = chatMessages + AgentChatEntry(role = "user", content = "Analyze attached file: $fileName")
+                                if (convId.startsWith("local_")) {
+                                    localConvStore.saveMessages(convId, chatMessages, modelId)
+                                }
                                 val geminiKey = keyStorage.readApiKeyForTest(AiProvider.GEMINI)
                                 api.streamChat(
                                     serverUrl = activeServerUrl,
                                     message = "Analyze and summarize the attached file $fileName.",
                                     geminiApiKey = geminiKey,
+                                    provider = providerId,
+                                    model = modelId,
                                     fileName = fileName,
                                     fileContent = content,
                                     onStatus = { streamingStatus = it },
                                     onDelta = { streamingText += it }
                                 ).onSuccess { reply ->
-                                    chatMessages = chatMessages + AgentChatEntry(role = "assistant", content = reply, mode = selectedModel?.provider ?: "demo")
+                                    chatMessages = chatMessages + AgentChatEntry(role = "assistant", content = reply, mode = providerId ?: "demo")
+                                    if (convId.startsWith("local_")) {
+                                        localConvStore.saveMessages(convId, chatMessages, modelId)
+                                        refreshConversations()
+                                    }
                                 }.onFailure { workspaceError = it.message }
                                 streamingText = ""
                                 streamingStatus = null
@@ -643,7 +706,11 @@ fun JarvisCompanionApp() {
                 ModalNavigationDrawer(
                     drawerState = phoneDrawerState,
                     drawerContent = {
-                        ModalDrawerSheet(modifier = Modifier.width(280.dp)) {
+                        ModalDrawerSheet(
+                            drawerContainerColor = MaterialTheme.colorScheme.surface,
+                            drawerContentColor = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.width(280.dp)
+                        ) {
                             sidebarContent { scope.launch { phoneDrawerState.close() } }
                         }
                     }
@@ -669,11 +736,18 @@ fun JarvisCompanionApp() {
                 confirmButton = {
                     Button(
                         onClick = {
-                            val tok = accountToken
-                            if (tok != null && renameText.isNotBlank()) {
-                                scope.launch {
-                                    api.renameConversation(activeServerUrl, tok, target.id, renameText)
-                                        .onSuccess { refreshConversations() }
+                            if (renameText.isNotBlank()) {
+                                if (target.id.startsWith("local_")) {
+                                    localConvStore.renameConversation(target.id, renameText)
+                                    refreshConversations()
+                                } else {
+                                    val tok = accountToken
+                                    if (tok != null) {
+                                        scope.launch {
+                                            api.renameConversation(activeServerUrl, tok, target.id, renameText)
+                                                .onSuccess { refreshConversations() }
+                                        }
+                                    }
                                 }
                             }
                             renamingConv = null
@@ -705,10 +779,16 @@ private fun SidebarNavRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(
+            icon,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -723,18 +803,30 @@ private fun SubPageScaffold(
     content: @Composable () -> Unit
 ) {
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.background)
+                    .statusBarsPadding()
                     .padding(horizontal = 8.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Back to chat")
+                    Icon(
+                        Icons.Rounded.ArrowBack,
+                        contentDescription = "Back to chat",
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
                 }
-                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
             }
         }
     ) { pad ->

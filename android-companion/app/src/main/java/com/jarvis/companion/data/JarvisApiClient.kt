@@ -161,7 +161,13 @@ class JarvisApiClient(
                         val detail = runCatching { JSONObject(body).optString("detail") }.getOrDefault("")
                         throw IllegalStateException(detail.ifBlank { "Chat failed (HTTP ${resp.code})" })
                     }
-                    JSONObject(body).optString("reply", "Done.")
+                    val json = JSONObject(body)
+                    val msgContent = json.optJSONObject("message")?.optString("content", "").orEmpty()
+                    val reply = msgContent.ifBlank { json.optString("reply", "") }.trim()
+                    if (reply.isEmpty()) {
+                        throw IllegalStateException("The backend returned an empty response.")
+                    }
+                    reply
                 }
             }
         }
@@ -343,6 +349,8 @@ class JarvisApiClient(
         serverUrl: String,
         message: String,
         geminiApiKey: String? = null,
+        provider: String? = null,
+        model: String? = null,
         fileName: String? = null,
         fileContent: String? = null,
         onStatus: (String) -> Unit = {},
@@ -351,6 +359,8 @@ class JarvisApiClient(
         runCatching {
             val base = normalizeHttpsUrl(serverUrl)
             val payload = JSONObject().put("message", message)
+            if (!provider.isNullOrBlank()) payload.put("provider", provider.trim())
+            if (!model.isNullOrBlank()) payload.put("model", model.trim())
             if (!fileName.isNullOrBlank() && !fileContent.isNullOrBlank()) {
                 payload.put(
                     "file_context",
@@ -365,14 +375,15 @@ class JarvisApiClient(
                 reqBuilder.header("X-Gemini-API-Key", geminiApiKey.trim())
             }
             val fullReply = StringBuilder()
+            var streamError: String? = null
             client.newCall(reqBuilder.build()).execute().use { resp ->
                 if (!resp.isSuccessful) {
                     val body = resp.body?.string().orEmpty()
                     val detail = runCatching { JSONObject(body).optString("detail") }.getOrDefault("")
-                    throw IllegalStateException(detail.ifBlank { "Stream failed (HTTP ${resp.code})" })
+                    throw IllegalStateException(detail.ifBlank { "Request failed (HTTP ${resp.code})" })
                 }
                 val reader = resp.body?.byteStream()?.bufferedReader()
-                    ?: throw IllegalStateException("Empty stream response.")
+                    ?: throw IllegalStateException("Server returned an empty response stream.")
                 reader.use { br ->
                     var line = br.readLine()
                     while (line != null) {
@@ -382,16 +393,22 @@ class JarvisApiClient(
                                 val ev = runCatching { JSONObject(raw) }.getOrNull()
                                 when (ev?.optString("type")) {
                                     "status" -> onStatus(ev.optString("message", ""))
+                                    "error" -> streamError = ev.optString("message", "Unknown backend error.")
                                     "token" -> {
                                         val delta = ev.optString("delta", "")
-                                        fullReply.append(delta)
-                                        onDelta(delta)
+                                        if (delta.isNotEmpty()) {
+                                            fullReply.append(delta)
+                                            onDelta(delta)
+                                        }
                                     }
                                     "done" -> {
-                                        val r = ev.optJSONObject("result")?.optString("reply", "").orEmpty()
-                                        if (fullReply.isEmpty() && r.isNotEmpty()) {
-                                            fullReply.append(r)
-                                            onDelta(r)
+                                        val resObj = ev.optJSONObject("result")
+                                        val msgContent = resObj?.optJSONObject("message")?.optString("content", "").orEmpty()
+                                        val directReply = resObj?.optString("reply", "").orEmpty()
+                                        val resolved = msgContent.ifBlank { directReply }
+                                        if (fullReply.isEmpty() && resolved.isNotBlank()) {
+                                            fullReply.append(resolved)
+                                            onDelta(resolved)
                                         }
                                     }
                                 }
@@ -401,7 +418,14 @@ class JarvisApiClient(
                     }
                 }
             }
-            fullReply.toString().ifBlank { "Done." }
+            if (!streamError.isNullOrBlank()) {
+                throw IllegalStateException(streamError)
+            }
+            val finalReply = fullReply.toString().trim()
+            if (finalReply.isEmpty()) {
+                throw IllegalStateException("The backend returned an empty response. Check your model/API key configuration.")
+            }
+            finalReply
         }
     }
 

@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -54,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jarvis.companion.data.AppMode
 import com.jarvis.companion.data.ModelCatalogItem
@@ -137,41 +140,58 @@ fun ChatWorkspaceScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .imePadding()
+    Surface(
+        color = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground,
+        modifier = Modifier.fillMaxSize()
     ) {
-        // Minimal Top Bar: Menu | Model Selector | Chat / Agent Switch
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+        ) {
+        // Minimal Top Bar: Menu + Model Selector (weighted, ellipsis) | Chat / Agent Switch (fixed)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 IconButton(onClick = onToggleSidebar) {
-                    Icon(Icons.Rounded.Menu, contentDescription = "Toggle sidebar")
+                    Icon(
+                        Icons.Rounded.Menu,
+                        contentDescription = "Toggle sidebar",
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
                 }
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = Color.Transparent,
                     modifier = Modifier
+                        .weight(1f, fill = false)
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { showModelSheet = true }
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
                             text = selectedModel?.displayName ?: "JARVIS",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         Icon(
                             Icons.Rounded.KeyboardArrowDown,
@@ -188,7 +208,7 @@ fun ChatWorkspaceScreen(
                 shape = RoundedCornerShape(999.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant
             ) {
-                Row(modifier = Modifier.padding(3.dp)) {
+                Row(modifier = Modifier.padding(3.dp), verticalAlignment = Alignment.CenterVertically) {
                     AppMode.entries.forEach { entry ->
                         val active = entry == mode
                         Surface(
@@ -203,6 +223,7 @@ fun ChatWorkspaceScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             )
                         }
@@ -514,16 +535,25 @@ fun ChatWorkspaceScreen(
                                 else MaterialTheme.colorScheme.surfaceVariant
                             )
                     ) {
-                        Icon(
-                            Icons.Rounded.ArrowUpward,
-                            contentDescription = "Send",
-                            tint = if (input.isNotBlank() && !isStreaming) MaterialTheme.colorScheme.onPrimary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        if (isStreaming) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            Icon(
+                                Icons.Rounded.ArrowUpward,
+                                contentDescription = "Send",
+                                tint = if (input.isNotBlank()) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
         }
+    }
     }
 
     if (showModelSheet) {
