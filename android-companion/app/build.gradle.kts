@@ -7,19 +7,47 @@ android {
     namespace = "com.jarvis.companion"
     compileSdk = 34
 
+    val ciVersionCode = (System.getenv("APP_VERSION_CODE") ?: System.getenv("GITHUB_RUN_NUMBER"))?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+
     defaultConfig {
         applicationId = "com.jarvis.companion"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = ciVersionCode
+        versionName = "1.0.$ciVersionCode"
 
         vectorDrawables {
             useSupportLibrary = true
         }
     }
 
+    val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+    val keystorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+    val keyAliasEnv = System.getenv("ANDROID_KEY_ALIAS")
+    val keyPasswordEnv = System.getenv("ANDROID_KEY_PASSWORD")
+    val hasPersistentKeystore = !keystorePath.isNullOrBlank() &&
+        !keystorePassword.isNullOrBlank() &&
+        !keyAliasEnv.isNullOrBlank() &&
+        !keyPasswordEnv.isNullOrBlank() &&
+        file(keystorePath).exists()
+
+    signingConfigs {
+        if (hasPersistentKeystore) {
+            create("persistentDebug") {
+                storeFile = file(keystorePath!!)
+                storePassword = keystorePassword
+                keyAlias = keyAliasEnv
+                keyPassword = keyPasswordEnv
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (hasPersistentKeystore) {
+                signingConfig = signingConfigs.getByName("persistentDebug")
+            }
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(

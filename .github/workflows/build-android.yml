@@ -38,8 +38,28 @@ jobs:
         with:
           gradle-version: "8.8"
 
+      - name: Decode Persistent Signing Keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 secret is missing"
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/jarvis-persistent.jks"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/jarvis-persistent.jks" >> "$GITHUB_ENV"
+
       - name: Run Unit Tests & Build Debug APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          APP_VERSION_CODE: ${{ github.run_number }}
         run: gradle testDebugUnitTest assembleDebug --no-daemon --stacktrace
+
+      - name: Clean Up Keystore File
+        if: always()
+        run: rm -f "$RUNNER_TEMP/jarvis-persistent.jks"
 
       - name: Upload Unit Test Results
         if: always()
