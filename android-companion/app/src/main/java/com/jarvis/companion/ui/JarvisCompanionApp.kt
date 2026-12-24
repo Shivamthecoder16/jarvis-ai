@@ -430,12 +430,12 @@ fun JarvisCompanionApp() {
                         onSendChat = { text ->
                             if (isStreaming || text.isBlank()) return@ChatWorkspaceScreen
                             val cleanText = text.trim()
+                            workspaceError = null
+                            isStreaming = true
+                            streamingText = ""
+                            streamingStatus = "Thinking..."
                             streamJob = scope.launch {
                                 try {
-                                    workspaceError = null
-                                    isStreaming = true
-                                    streamingText = ""
-                                    streamingStatus = "Thinking..."
                                     val modelId = selectedModel?.id
                                     val providerId = selectedModel?.provider
                                     val convId = activeConversationId ?: run {

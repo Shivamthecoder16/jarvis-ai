@@ -11,6 +11,9 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+        </intent>
         <package android:name="com.android.settings" />
         <package android:name="com.android.chrome" />
         <package android:name="com.whatsapp" />

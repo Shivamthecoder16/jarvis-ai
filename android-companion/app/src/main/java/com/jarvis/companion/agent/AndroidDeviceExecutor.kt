@@ -418,6 +418,15 @@ class AndroidDeviceExecutor(private val context: Context) {
             return handleGlobalNav(cmdId, "back")
         }
 
+        // Safe local dialer support (ACTION_DIAL opens the Phone app; user confirms before placing a call)
+        if (low == "call" || low == "dial" || low == "phone") {
+            return handleOpenDialer(cmdId, "")
+        }
+        val callMatch = Regex("^(?:call|dial|phone)\\s+(.+)$").find(low)
+        if (callMatch != null) {
+            return handleOpenDialer(cmdId, callMatch.groupValues[1].trim())
+        }
+
         val match = Regex("^(?:open|launch|start|show)\\s+(?:the\\s+)?(?:my\\s+)?(.+?)(?:\\s+app)?$").find(low) ?: return null
         var target = match.groupValues[1].trim()
         if (target.isEmpty() || target in setOf("it", "that", "this", "a", "an", "file", "link", "url")) {
@@ -466,6 +475,31 @@ class AndroidDeviceExecutor(private val context: Context) {
             payload.put("package_name", "com.android.chrome").put("package", "com.android.chrome").put("app_name", "Chrome")
         }
         return execute(cmdId, "launch_app", payload)
+    }
+
+    private fun handleOpenDialer(commandId: String, target: String): JSONObject {
+        val cleanedNumber = target.filter { it.isDigit() || it == '+' }
+        val isPhoneNumber = cleanedNumber.length >= 3 && target.all { it.isDigit() || it in "+-() " }
+        return runCatching {
+            val intent = if (isPhoneNumber) {
+                Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(cleanedNumber)}"))
+            } else {
+                Intent(Intent.ACTION_DIAL)
+            }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            val msg = when {
+                isPhoneNumber -> "Opened the Phone dialer for $cleanedNumber. Tap Call when ready."
+                target.isNotBlank() -> "Opened the Phone dialer. To dial '$target' automatically, please say the phone number (like 'call 9876543210') or pick them in Phone."
+                else -> "Opened the Phone dialer."
+            }
+            result(commandId, "launched", true, "Phone", "", msg)
+        }.getOrElse {
+            result(
+                commandId, "failed", false, "Phone", "",
+                "Could not open the Phone dialer on this device.",
+                error = "${it.javaClass.simpleName}: ${it.message}"
+            )
+        }
     }
 
     private fun result(
