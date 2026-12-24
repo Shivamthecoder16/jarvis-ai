@@ -48,7 +48,7 @@ class ApiKeyManagerSecurityTest {
         val adapter = Phase1LocalOnlyProviderAdapter(AiProvider.GEMINI)
         val result = adapter.testConfiguration("AIzaSyValidSyntheticTestKey123456", "gemini-3.5-flash-lite")
         assertEquals(ProviderConnectionStatus.UNAVAILABLE, result.status)
-        assertTrue(result.message.contains("disabled in Phase 1"))
+        assertTrue(result.message.contains("No external AI call was made"))
     }
 
     @Test
