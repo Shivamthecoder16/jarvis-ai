@@ -833,7 +833,9 @@ fun JarvisCompanionApp() {
                                 subRoute = SubRoute.PAIR
                             },
                             onOpenDevices = { subRoute = SubRoute.DEVICES },
-                            onOpenDiagnostics = { subRoute = SubRoute.DIAGNOSTICS }
+                            onOpenDiagnostics = { subRoute = SubRoute.DIAGNOSTICS },
+                            darkTheme = darkTheme,
+                            onToggleTheme = { darkTheme = !darkTheme }
                         )
                     }
 
