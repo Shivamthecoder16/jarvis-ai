@@ -15,6 +15,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -39,7 +40,8 @@ fun SettingsScreen(
     autoReconnect: Boolean,
     onUpdateHeartbeat: (Int) -> Unit,
     onUpdateAutoReconnect: (Boolean) -> Unit,
-    onUnpair: () -> Unit
+    onUnpair: () -> Unit,
+    onOpenManualPairing: (() -> Unit)? = null
 ) {
     var sliderValue by remember(heartbeatSeconds) { mutableFloatStateOf(heartbeatSeconds.toFloat()) }
     var autoRec by remember(autoReconnect) { mutableStateOf(autoReconnect) }
@@ -58,12 +60,12 @@ fun SettingsScreen(
         )
 
         Card(
-            colors = CardDefaults.cardColors(containerColor = JarvisSurface),
-            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Heartbeat Interval: ${sliderValue.toInt()}s", fontWeight = FontWeight.SemiBold, color = JarvisCyan)
+                Text("Heartbeat Interval: ${sliderValue.toInt()}s", fontWeight = FontWeight.SemiBold)
                 Slider(
                     value = sliderValue,
                     onValueChange = { sliderValue = it },
@@ -79,7 +81,7 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Auto-Reconnect", fontWeight = FontWeight.Medium)
-                        Text("Exponential backoff when disconnected", color = JarvisTextSecondary, style = MaterialTheme.typography.bodySmall)
+                        Text("Exponential backoff when disconnected", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
                     Switch(
                         checked = autoRec,
@@ -92,16 +94,41 @@ fun SettingsScreen(
             }
         }
 
+        if (onOpenManualPairing != null) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Manual Device Pairing (Optional)", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Normally signing in is enough. Use a one-time pairing code only if you want a dedicated WebSocket device link.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedButton(
+                        onClick = onOpenManualPairing,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().height(46.dp)
+                    ) {
+                        Text("Pair with Code (Advanced)")
+                    }
+                }
+            }
+        }
+
         Card(
-            colors = CardDefaults.cardColors(containerColor = JarvisSurface),
-            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Security & Unpairing", fontWeight = FontWeight.SemiBold, color = JarvisCyan)
+                Text("Security & Unpairing", fontWeight = FontWeight.SemiBold)
                 Text(
                     "Unpairing revokes this device's token on the server and clears EncryptedSharedPreferences on this tablet.",
-                    color = JarvisTextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
                 )
                 Button(
                     onClick = onUnpair,

@@ -58,7 +58,6 @@ fun JarvisCompanionApp() {
     val api = remember { JarvisApiClient() }
 
     var credentials by remember { mutableStateOf<PairedCredentials?>(storage.loadCredentials()) }
-    var route by remember { mutableStateOf(if (credentials != null) Route.DASHBOARD else Route.WELCOME) }
     var deviceInfo by remember { mutableStateOf<DeviceInfo?>(null) }
     var pairError by remember { mutableStateOf<String?>(null) }
     var isPairing by remember { mutableStateOf(false) }
@@ -76,6 +75,9 @@ fun JarvisCompanionApp() {
     var accountProfile by remember { mutableStateOf<AccountProfile?>(storage.loadAccountProfile()) }
     var accountBusy by remember { mutableStateOf(false) }
     var accountError by remember { mutableStateOf<String?>(null) }
+
+    val hasSession = accountProfile != null || credentials != null
+    var route by remember { mutableStateOf(if (hasSession) Route.AGENT else Route.ACCOUNT) }
 
     val defaultServerUrl = "https://jarvis-ai-545601576045.asia-south1.run.app"
     val activeServerUrl = credentials?.serverUrl ?: defaultServerUrl
@@ -98,47 +100,49 @@ fun JarvisCompanionApp() {
                 storage.clearCredentials()
                 credentials = null
                 deviceInfo = null
-                pairError = "Device token expired or was revoked. Please pair again."
-                route = Route.PAIR
+                pairError = "Device link expired. You can still use JARVIS with your account."
             }
         )
     }
     val telemetry by wsManager.telemetry.collectAsState()
 
-    LaunchedEffect(credentials) {
+    LaunchedEffect(credentials, accountProfile) {
         val creds = credentials
         if (creds != null) {
             wsManager.connect(creds)
             api.fetchMyDevice(creds).onSuccess { deviceInfo = it }
-            refreshAgent()
         } else {
             wsManager.disconnect()
+        }
+        if (creds != null || accountProfile != null) {
+            refreshAgent()
         }
     }
 
     JarvisCompanionTheme {
-        val showBottomNav = route in listOf(Route.DASHBOARD, Route.AGENT, Route.ACCOUNT, Route.API_KEYS, Route.SETTINGS, Route.DEVICE_INFO)
+        val signedInOrPaired = accountProfile != null || credentials != null
+        val showBottomNav = signedInOrPaired && route in listOf(
+            Route.DASHBOARD, Route.AGENT, Route.ACCOUNT, Route.API_KEYS, Route.SETTINGS, Route.DEVICE_INFO
+        )
         Scaffold(
             bottomBar = {
                 if (showBottomNav) {
                     NavigationBar {
-                        if (credentials != null) {
-                            NavigationBarItem(
-                                selected = route == Route.DASHBOARD,
-                                onClick = { route = Route.DASHBOARD },
-                                icon = { Icon(Icons.Rounded.Dashboard, contentDescription = "Home") },
-                                label = { Text("Home") }
-                            )
-                            NavigationBarItem(
-                                selected = route == Route.AGENT,
-                                onClick = {
-                                    route = Route.AGENT
-                                    refreshAgent()
-                                },
-                                icon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = "Agent") },
-                                label = { Text("Agent") }
-                            )
-                        }
+                        NavigationBarItem(
+                            selected = route == Route.DASHBOARD,
+                            onClick = { route = Route.DASHBOARD },
+                            icon = { Icon(Icons.Rounded.Dashboard, contentDescription = "Home") },
+                            label = { Text("Home") }
+                        )
+                        NavigationBarItem(
+                            selected = route == Route.AGENT,
+                            onClick = {
+                                route = Route.AGENT
+                                refreshAgent()
+                            },
+                            icon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = "Agent") },
+                            label = { Text("Agent") }
+                        )
                         NavigationBarItem(
                             selected = route == Route.ACCOUNT,
                             onClick = { route = Route.ACCOUNT },
@@ -151,14 +155,12 @@ fun JarvisCompanionApp() {
                             icon = { Icon(Icons.Rounded.Key, contentDescription = "Keys") },
                             label = { Text("Keys") }
                         )
-                        if (credentials != null) {
-                            NavigationBarItem(
-                                selected = route == Route.SETTINGS,
-                                onClick = { route = Route.SETTINGS },
-                                icon = { Icon(Icons.Rounded.Settings, contentDescription = "Settings") },
-                                label = { Text("Settings") }
-                            )
-                        }
+                        NavigationBarItem(
+                            selected = route == Route.SETTINGS,
+                            onClick = { route = Route.SETTINGS },
+                            icon = { Icon(Icons.Rounded.Settings, contentDescription = "Settings") },
+                            label = { Text("Settings") }
+                        )
                     }
                 }
             }
@@ -195,22 +197,30 @@ fun JarvisCompanionApp() {
                         onBack = { route = Route.WELCOME }
                     )
 
-                    Route.DASHBOARD -> credentials?.let { creds ->
+                    Route.DASHBOARD -> {
+                        val effectiveCreds = credentials ?: PairedCredentials(
+                            serverUrl = activeServerUrl,
+                            wsUrl = activeServerUrl.replaceFirst("https://", "wss://") + "/ws/device",
+                            deviceId = accountProfile?.id ?: "account-session",
+                            deviceToken = "",
+                            deviceName = accountProfile?.displayName?.ifBlank { "realme Pad 2" } ?: "realme Pad 2",
+                            tokenExpiresAt = ""
+                        )
                         DashboardScreen(
-                            credentials = creds,
+                            credentials = effectiveCreds,
                             telemetry = telemetry,
-                            onReconnect = { wsManager.connect(creds) },
+                            onReconnect = { credentials?.let { wsManager.connect(it) } },
                             onSendHeartbeat = { wsManager.sendHeartbeatNow() },
                             onRefreshDevice = {
+                                val c = credentials ?: return@DashboardScreen
                                 scope.launch {
-                                    api.fetchMyDevice(creds)
+                                    api.fetchMyDevice(c)
                                         .onSuccess { deviceInfo = it }
                                         .onFailure { err ->
                                             if (err is SecurityException) {
                                                 storage.clearCredentials()
                                                 credentials = null
                                                 pairError = err.message
-                                                route = Route.PAIR
                                             }
                                         }
                                 }
@@ -279,6 +289,7 @@ fun JarvisCompanionApp() {
                                         storage.saveAccountSession(tok, prof)
                                         accountToken = tok
                                         accountProfile = prof
+                                        route = Route.AGENT
                                     }
                                     .onFailure { accountError = it.message }
                                 accountBusy = false
@@ -293,6 +304,7 @@ fun JarvisCompanionApp() {
                                         storage.saveAccountSession(tok, prof)
                                         accountToken = tok
                                         accountProfile = prof
+                                        route = Route.AGENT
                                     }
                                     .onFailure { accountError = it.message }
                                 accountBusy = false
@@ -304,6 +316,7 @@ fun JarvisCompanionApp() {
                                 storage.clearAccountSession()
                                 accountToken = null
                                 accountProfile = null
+                                if (credentials == null) route = Route.ACCOUNT
                             }
                         },
                         onLogoutAll = { revokeDevices ->
@@ -312,6 +325,7 @@ fun JarvisCompanionApp() {
                                 storage.clearAccountSession()
                                 accountToken = null
                                 accountProfile = null
+                                if (credentials == null) route = Route.ACCOUNT
                             }
                         }
                     )
@@ -341,8 +355,12 @@ fun JarvisCompanionApp() {
                                 storage.clearCredentials()
                                 credentials = null
                                 deviceInfo = null
-                                route = Route.WELCOME
+                                route = if (accountProfile != null) Route.AGENT else Route.ACCOUNT
                             }
+                        },
+                        onOpenManualPairing = {
+                            pairError = null
+                            route = Route.PAIR
                         }
                     )
                 }
