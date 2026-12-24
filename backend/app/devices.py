@@ -544,9 +544,17 @@ def build_devices_router(device_manager: DeviceManager) -> APIRouter:
         "cancel_task",
         "ping",
         "ui_inspect_request",
+        "ui_inspect",
+        "ui_tap",
+        "ui_type",
+        "ui_scroll",
+        "go_back",
+        "go_home",
         "launch_app",
         "open_settings",
         "list_apps",
+        "app_info",
+        "open_url",
     })
 
     @router.post("/api/devices/{device_id}/command")

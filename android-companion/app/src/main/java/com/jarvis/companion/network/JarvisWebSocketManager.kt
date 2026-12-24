@@ -125,7 +125,9 @@ class JarvisWebSocketManager(
                                 lastServerTime = serverTime
                             )
                         }
-                        "ping", "cancel_task", "launch_app", "open_settings", "list_apps", "ui_inspect_request" -> {
+                        "ping", "cancel_task", "launch_app", "open_settings", "list_apps",
+                        "app_info", "open_url", "ui_inspect", "ui_inspect_request",
+                        "ui_tap", "ui_type", "ui_scroll", "go_back", "go_home" -> {
                             val cmdId = json.optString("id", json.optString("command_id", ""))
                             val payload = json.optJSONObject("payload") ?: JSONObject()
                             val handler = onCommand

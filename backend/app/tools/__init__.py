@@ -369,4 +369,119 @@ def build_default_registry(
             )
         )
 
+        def _dispatch_simple(cmd_type: str, args: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
+            cmd_id = str(args.get("command_id") or f"cmd_{_uuid.uuid4().hex[:10]}").strip()
+            device_manager.hub.record_diagnostic("tool_selected", True, f"{cmd_type} keys={list(payload.keys())}", command_id=cmd_id)  # type: ignore[attr-defined]
+            device_id, err = _pick_online_device(args.get("device_id"))
+            if not device_id:
+                device_manager.hub.record_diagnostic("device_online_check", False, err or "No online device.", command_id=cmd_id)  # type: ignore[attr-defined]
+                return {"command_id": cmd_id, "status": "device_offline", "ok": False, "executed_at": utc_now_iso(), "error": err}
+            return device_manager.hub.dispatch_command_sync(device_id, cmd_type, payload, command_id=cmd_id, timeout=12.0)  # type: ignore[attr-defined]
+
+        registry.register(
+            ToolDefinition(
+                name="android_check_app",
+                category="Android",
+                description="Check whether any Android app is installed and launchable by display name or package name.",
+                risk_level="LOW",
+                parameters={
+                    "query": {"type": "string", "required": True, "description": "App display name or package name."},
+                    "device_id": {"type": "string", "required": False},
+                },
+                handler=lambda a: _dispatch_simple("app_info", a, {"query": str(a.get("query", "")).strip()}),
+                tags=["android", "discovery", "read-only"],
+            )
+        )
+        registry.register(
+            ToolDefinition(
+                name="android_open_url",
+                category="Android",
+                description="Open any http:// or https:// website in the default browser (e.g. Chrome) on the paired Android tablet.",
+                risk_level="LOW",
+                parameters={
+                    "url": {"type": "string", "required": True, "description": "Full http:// or https:// URL."},
+                    "device_id": {"type": "string", "required": False},
+                },
+                handler=lambda a: _dispatch_simple("open_url", a, {"url": str(a.get("url", "")).strip()}),
+                tags=["android", "browser", "web"],
+            )
+        )
+        registry.register(
+            ToolDefinition(
+                name="android_inspect_screen",
+                category="Android",
+                description="Inspect accessible non-sensitive UI elements on the active Android screen (requires user-enabled & armed AccessibilityService).",
+                risk_level="LOW",
+                parameters={
+                    "max_nodes": {"type": "integer", "required": False, "description": "Max UI nodes to return (5-120)."},
+                    "device_id": {"type": "string", "required": False},
+                },
+                handler=lambda a: _dispatch_simple("ui_inspect", a, {"max_nodes": int(a.get("max_nodes") or 60)}),
+                tags=["android", "accessibility", "observe"],
+            )
+        )
+        registry.register(
+            ToolDefinition(
+                name="android_tap_element",
+                category="Android",
+                description="Tap an accessible button or UI element by visible text, content description, or view ID (requires user-armed AccessibilityService).",
+                risk_level="MEDIUM",
+                requires_preview=True,
+                parameters={
+                    "target": {"type": "string", "required": True, "description": "Visible text, label, or view ID to tap."},
+                    "device_id": {"type": "string", "required": False},
+                },
+                handler=lambda a: _dispatch_simple("ui_tap", a, {"target": str(a.get("target", "")).strip()}),
+                tags=["android", "accessibility", "interact"],
+            )
+        )
+        registry.register(
+            ToolDefinition(
+                name="android_type_text",
+                category="Android",
+                description="Type text into a non-password accessible input field (requires user-armed AccessibilityService).",
+                risk_level="MEDIUM",
+                requires_preview=True,
+                parameters={
+                    "text": {"type": "string", "required": True, "description": "Text to enter."},
+                    "target": {"type": "string", "required": False, "description": "Optional field label/hint."},
+                    "device_id": {"type": "string", "required": False},
+                },
+                handler=lambda a: _dispatch_simple("ui_type", a, {"text": str(a.get("text", "")), "target": str(a.get("target") or "")}),
+                tags=["android", "accessibility", "input"],
+            )
+        )
+        registry.register(
+            ToolDefinition(
+                name="android_scroll",
+                category="Android",
+                description="Scroll the active Android screen up or down (requires user-armed AccessibilityService).",
+                risk_level="LOW",
+                parameters={
+                    "direction": {"type": "string", "required": False, "description": "down, up, forward, or backward."},
+                    "device_id": {"type": "string", "required": False},
+                },
+                handler=lambda a: _dispatch_simple("ui_scroll", a, {"direction": str(a.get("direction") or "down")}),
+                tags=["android", "accessibility", "scroll"],
+            )
+        )
+        registry.register(
+            ToolDefinition(
+                name="android_navigate",
+                category="Android",
+                description="Perform Android global navigation: 'back' or 'home' (requires user-armed AccessibilityService).",
+                risk_level="LOW",
+                parameters={
+                    "action": {"type": "string", "required": True, "description": "back or home."},
+                    "device_id": {"type": "string", "required": False},
+                },
+                handler=lambda a: _dispatch_simple(
+                    "go_home" if str(a.get("action", "")).strip().lower() == "home" else "go_back",
+                    a,
+                    {},
+                ),
+                tags=["android", "accessibility", "navigation"],
+            )
+        )
+
     return registry

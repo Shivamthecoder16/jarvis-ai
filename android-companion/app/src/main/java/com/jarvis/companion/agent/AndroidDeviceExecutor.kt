@@ -2,6 +2,7 @@ package com.jarvis.companion.agent
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import com.jarvis.companion.safety.AndroidSafetyPolicy
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -93,26 +94,25 @@ class AndroidDeviceExecutor(private val context: Context) {
 
             "list_apps" -> handleListApps(commandId)
 
+            "app_info" -> handleAppInfo(commandId, payload)
+
             "launch_app" -> handleLaunchApp(commandId, payload)
 
             "open_settings" -> handleOpenSettings(commandId, payload)
 
-            "ui_inspect_request" -> {
-                val armed = JarvisAccessibilityService.isArmed()
-                if (!armed) {
-                    result(
-                        commandId, "permission_required", false, "", "",
-                        "Accessibility inspection is not armed on this device.",
-                        error = "Enable and arm AccessibilityService in Agent settings first."
-                    )
-                } else {
-                    result(
-                        commandId, "requires_foreground", false, "", "",
-                        "Interactive UI inspection requires a foreground user-armed session.",
-                        error = "Foreground session required."
-                    )
-                }
-            }
+            "open_url" -> handleOpenUrl(commandId, payload)
+
+            "ui_inspect", "ui_inspect_request" -> handleUiInspect(commandId, payload)
+
+            "ui_tap" -> handleUiTap(commandId, payload)
+
+            "ui_type" -> handleUiType(commandId, payload)
+
+            "ui_scroll" -> handleUiScroll(commandId, payload)
+
+            "go_back" -> handleGlobalNav(commandId, "back")
+
+            "go_home" -> handleGlobalNav(commandId, "home")
 
             else -> result(
                 commandId, "unsupported", false, "", "",
@@ -266,6 +266,131 @@ class AndroidDeviceExecutor(private val context: Context) {
             }
         }
         return partialMatch
+    }
+
+    private fun handleAppInfo(commandId: String, payload: JSONObject): JSONObject {
+        val query = payload.optString("query", payload.optString("package_name", payload.optString("app_name", ""))).trim()
+        if (query.isEmpty()) {
+            return result(commandId, "invalid_args", false, "", "", "Missing app query.", error = "Provide 'query' or 'package_name'.")
+        }
+        val pm = context.packageManager
+        val pkg = if (query.contains(".") && pm.getLaunchIntentForPackage(query) != null) query else findPackageByName(query)
+        if (pkg.isNullOrBlank()) {
+            return result(commandId, "not_found", false, query, "", "App '$query' is not installed or not launchable.", error = "No launchable app matched '$query'.")
+        }
+        val label = runCatching {
+            val info = pm.getApplicationInfo(pkg, 0)
+            pm.getApplicationLabel(info)?.toString().orEmpty()
+        }.getOrDefault(pkg)
+        val blocked = AndroidSafetyPolicy.isPackageBlocked(pkg)
+        return result(
+            commandId = commandId,
+            status = if (blocked) "blocked" else "ok",
+            ok = !blocked,
+            appName = label,
+            packageName = pkg,
+            message = if (blocked) "Installed ($label), blocked by safety policy." else "Installed and launchable: $label ($pkg).",
+            error = if (blocked) "Protected banking/payment/security package." else null
+        )
+    }
+
+    private fun handleOpenUrl(commandId: String, payload: JSONObject): JSONObject {
+        val rawUrl = payload.optString("url", "").trim()
+        val parsed = runCatching { Uri.parse(rawUrl) }.getOrNull()
+        val scheme = parsed?.scheme?.lowercase().orEmpty()
+        if (parsed == null || scheme !in setOf("http", "https")) {
+            return result(commandId, "invalid_args", false, "", "", "Only http/https URLs are permitted.", error = "Invalid URL: '$rawUrl'.")
+        }
+        return runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, parsed).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            result(commandId, "launched", true, "Browser", "", "Opened $rawUrl.")
+        }.getOrElse {
+            result(commandId, "failed", false, "Browser", "", "Failed to open URL.", error = "${it.javaClass.simpleName}: ${it.message}")
+        }
+    }
+
+    private fun requireAccessibility(commandId: String): Pair<JarvisAccessibilityService?, JSONObject?> {
+        val svc = JarvisAccessibilityService.getInstance()
+        if (svc == null) {
+            return null to result(
+                commandId, "permission_required", false, "", "",
+                "JARVIS Accessibility Service is not enabled.",
+                error = "Enable JARVIS Companion in Android Settings → Accessibility first."
+            )
+        }
+        if (!JarvisAccessibilityService.isArmed()) {
+            return null to result(
+                commandId, "permission_required", false, "", svc.getCurrentPackage(),
+                "Accessibility control is not armed for this session.",
+                error = "Arm screen control in JARVIS Companion before UI interaction."
+            )
+        }
+        return svc to null
+    }
+
+    private fun handleUiInspect(commandId: String, payload: JSONObject): JSONObject {
+        val (svc, err) = requireAccessibility(commandId)
+        if (svc == null) return err!!
+        val maxNodes = payload.optInt("max_nodes", 60).coerceIn(5, 120)
+        val pkg = svc.getCurrentPackage()
+        val elements = svc.inspectUiElements(maxNodes)
+        return JSONObject()
+            .put("type", "command_result")
+            .put("command_id", commandId)
+            .put("status", "ok")
+            .put("ok", true)
+            .put("app_name", pkg)
+            .put("package_name", pkg)
+            .put("executed_at", Instant.now().toString())
+            .put("element_count", elements.length())
+            .put("elements", elements)
+            .put("message", "Inspected ${elements.length()} accessible UI elements on $pkg.")
+    }
+
+    private fun handleUiTap(commandId: String, payload: JSONObject): JSONObject {
+        val (svc, err) = requireAccessibility(commandId)
+        if (svc == null) return err!!
+        val target = payload.optString("target", payload.optString("text", "")).trim()
+        val (ok, msg) = svc.tapElement(target)
+        val pkg = svc.getCurrentPackage()
+        return result(
+            commandId, if (ok) "ok" else "failed", ok, pkg, pkg, msg,
+            error = if (ok) null else msg
+        )
+    }
+
+    private fun handleUiType(commandId: String, payload: JSONObject): JSONObject {
+        val (svc, err) = requireAccessibility(commandId)
+        if (svc == null) return err!!
+        val text = payload.optString("text", "")
+        val target = payload.optString("target", "").trim()
+        val (ok, msg) = svc.typeText(text, target)
+        val pkg = svc.getCurrentPackage()
+        return result(
+            commandId, if (ok) "ok" else "failed", ok, pkg, pkg, msg,
+            error = if (ok) null else msg
+        )
+    }
+
+    private fun handleUiScroll(commandId: String, payload: JSONObject): JSONObject {
+        val (svc, err) = requireAccessibility(commandId)
+        if (svc == null) return err!!
+        val direction = payload.optString("direction", "down").trim()
+        val (ok, msg) = svc.scrollScreen(direction)
+        val pkg = svc.getCurrentPackage()
+        return result(
+            commandId, if (ok) "ok" else "failed", ok, pkg, pkg, msg,
+            error = if (ok) null else msg
+        )
+    }
+
+    private fun handleGlobalNav(commandId: String, action: String): JSONObject {
+        val (svc, err) = requireAccessibility(commandId)
+        if (svc == null) return err!!
+        val ok = if (action == "home") svc.performHome() else svc.performBack()
+        val msg = if (ok) "Performed Android global action: $action." else "Android refused global action: $action."
+        return result(commandId, if (ok) "ok" else "failed", ok, "System", "android", msg, error = if (ok) null else msg)
     }
 
     private fun result(
