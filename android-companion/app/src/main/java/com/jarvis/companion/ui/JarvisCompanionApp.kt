@@ -437,6 +437,55 @@ fun JarvisCompanionApp() {
                                 api.fetchGoals(activeServerUrl).onSuccess { agentGoals = it }
                             }
                         },
+                        onReplanGoal = { goalId ->
+                            scope.launch {
+                                isStreaming = true
+                                api.replanGoal(activeServerUrl, goalId).onFailure { workspaceError = it.message }
+                                api.fetchGoals(activeServerUrl).onSuccess { agentGoals = it }
+                                isStreaming = false
+                            }
+                        },
+                        onAttachFileContent = { fileName, content ->
+                            scope.launch {
+                                workspaceError = null
+                                chatMessages = chatMessages + AgentChatEntry(role = "user", content = "Analyze attached file: $fileName")
+                                isStreaming = true
+                                streamingText = ""
+                                streamingStatus = "Analyzing $fileName..."
+                                val geminiKey = keyStorage.readApiKeyForTest(AiProvider.GEMINI)
+                                api.streamChat(
+                                    serverUrl = activeServerUrl,
+                                    message = "Analyze and summarize the attached file $fileName.",
+                                    geminiApiKey = geminiKey,
+                                    fileName = fileName,
+                                    fileContent = content,
+                                    onStatus = { streamingStatus = it },
+                                    onDelta = { streamingText += it }
+                                ).onSuccess { reply ->
+                                    chatMessages = chatMessages + AgentChatEntry(role = "assistant", content = reply, mode = selectedModel?.provider ?: "demo")
+                                }.onFailure { workspaceError = it.message }
+                                streamingText = ""
+                                streamingStatus = null
+                                isStreaming = false
+                            }
+                        },
+                        onAttachImageBase64 = { b64, mime ->
+                            scope.launch {
+                                workspaceError = null
+                                chatMessages = chatMessages + AgentChatEntry(role = "user", content = "[Image attached: $mime]")
+                                isStreaming = true
+                                api.analyzeImage(activeServerUrl, b64, mime, "Describe this image")
+                                    .onSuccess { msg ->
+                                        chatMessages = chatMessages + AgentChatEntry(role = "assistant", content = msg, mode = "vision")
+                                    }
+                                    .onFailure { workspaceError = it.message }
+                                isStreaming = false
+                            }
+                        },
+                        screenUseArmed = com.jarvis.companion.agent.JarvisAccessibilityService.isArmed(),
+                        onStopScreenUse = {
+                            com.jarvis.companion.agent.JarvisAccessibilityService.emergencyStop()
+                        },
                         onOpenAttachmentNotice = { workspaceError = it }
                     )
 

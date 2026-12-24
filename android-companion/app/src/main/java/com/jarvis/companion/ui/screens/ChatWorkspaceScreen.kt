@@ -79,11 +79,56 @@ fun ChatWorkspaceScreen(
     onCreateGoal: (String) -> Unit,
     onStepGoal: (String) -> Unit,
     onStopGoal: (String) -> Unit,
-    onOpenAttachmentNotice: (String) -> Unit
+    onOpenAttachmentNotice: (String) -> Unit,
+    onReplanGoal: (String) -> Unit = {},
+    onAttachFileContent: (fileName: String, content: String) -> Unit = { _, _ -> },
+    onAttachImageBase64: (base64: String, mimeType: String) -> Unit = { _, _ -> },
+    screenUseArmed: Boolean = false,
+    onStopScreenUse: () -> Unit = {}
 ) {
     var input by remember { mutableStateOf("") }
     var showModelSheet by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    val filePicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val name = uri.lastPathSegment?.substringAfterLast('/') ?: "attachment.txt"
+                onAttachFileContent(name, text.take(12000))
+            }.onFailure {
+                onOpenAttachmentNotice("Could not read file: ${it.message}")
+            }
+        }
+    }
+
+    val imagePicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+                val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                onAttachImageBase64(b64, mime)
+            }.onFailure {
+                onOpenAttachmentNotice("Could not read image: ${it.message}")
+            }
+        }
+    }
+
+    val voiceLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val matches = result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
+        val spoken = matches?.firstOrNull().orEmpty()
+        if (spoken.isNotBlank()) {
+            input = if (input.isBlank()) spoken else "$input $spoken"
+        }
+    }
 
     LaunchedEffect(messages.size, streamingText.length) {
         val total = messages.size + if (streamingText.isNotEmpty()) 1 else 0
@@ -162,6 +207,34 @@ fun ChatWorkspaceScreen(
                             )
                         }
                     }
+                }
+            }
+        }
+
+        if (screenUseArmed) {
+            Surface(
+                color = JarvisRose.copy(alpha = 0.16f),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "● Device control armed (opt-in)",
+                        color = JarvisRose,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Button(
+                        onClick = onStopScreenUse,
+                        colors = ButtonDefaults.buttonColors(containerColor = JarvisRose),
+                        shape = RoundedCornerShape(8.dp)
+                    ) { Text("Stop") }
                 }
             }
         }
@@ -353,6 +426,12 @@ fun ChatWorkspaceScreen(
                                             Text("Stop Agent")
                                         }
                                     }
+                                } else if (g.status == "failed") {
+                                    OutlinedButton(
+                                        onClick = { onReplanGoal(g.id) },
+                                        enabled = !isStreaming,
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) { Text("Replan & Retry") }
                                 }
                             }
                         }
@@ -382,10 +461,10 @@ fun ChatWorkspaceScreen(
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = { onOpenAttachmentNotice("File upload & vision arrive in Phase 3. Use the web app for document analysis right now.") }) {
+                    IconButton(onClick = { filePicker.launch(arrayOf("text/*", "application/json")) }) {
                         Icon(Icons.Rounded.AttachFile, contentDescription = "Attach file", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    IconButton(onClick = { onOpenAttachmentNotice("Image upload & generation arrive in Phases 3–4 (requires a configured vision/image provider).") }) {
+                    IconButton(onClick = { imagePicker.launch("image/*") }) {
                         Icon(Icons.Rounded.Image, contentDescription = "Upload image", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     TextField(
@@ -403,7 +482,19 @@ fun ChatWorkspaceScreen(
                         ),
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = { onOpenAttachmentNotice("Voice conversation loop arrives in Phase 6.") }) {
+                    IconButton(
+                        onClick = {
+                            val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                putExtra(
+                                    android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                    android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                                )
+                                putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Speak to JARVIS")
+                            }
+                            runCatching { voiceLauncher.launch(intent) }
+                                .onFailure { onOpenAttachmentNotice("Speech recognition is not available on this device.") }
+                        }
+                    ) {
                         Icon(Icons.Rounded.Mic, contentDescription = "Voice input", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(

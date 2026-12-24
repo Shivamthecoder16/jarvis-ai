@@ -343,12 +343,20 @@ class JarvisApiClient(
         serverUrl: String,
         message: String,
         geminiApiKey: String? = null,
+        fileName: String? = null,
+        fileContent: String? = null,
         onStatus: (String) -> Unit = {},
         onDelta: (String) -> Unit = {}
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val base = normalizeHttpsUrl(serverUrl)
             val payload = JSONObject().put("message", message)
+            if (!fileName.isNullOrBlank() && !fileContent.isNullOrBlank()) {
+                payload.put(
+                    "file_context",
+                    JSONObject().put("filename", fileName).put("content", fileContent.take(12000))
+                )
+            }
             val reqBuilder = Request.Builder()
                 .url("$base/api/chat/stream")
                 .header("Accept", "text/event-stream")
@@ -494,6 +502,101 @@ class JarvisApiClient(
                 .build()
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) throw IllegalStateException("Delete failed (HTTP ${resp.code})")
+            }
+        }
+    }
+
+    // --- Phase 3: Vision Analysis ---
+    suspend fun analyzeImage(
+        serverUrl: String,
+        imageBase64: String,
+        mimeType: String,
+        prompt: String
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = normalizeHttpsUrl(serverUrl)
+            val payload = JSONObject()
+                .put("image_base64", imageBase64)
+                .put("mime_type", mimeType)
+                .put("prompt", prompt)
+            val req = Request.Builder()
+                .url("$base/api/vision/analyze")
+                .post(payload.toString().toRequestBody(jsonMedia))
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                val json = runCatching { JSONObject(body) }.getOrNull()
+                if (!resp.isSuccessful) {
+                    throw IllegalStateException(json?.optString("detail").orEmpty().ifBlank { "Vision failed (HTTP ${resp.code})" })
+                }
+                json?.optString("message", "Image validated.") ?: "Image validated."
+            }
+        }
+    }
+
+    // --- Phase 4: Image & Video Generation (honest provider status) ---
+    suspend fun generateImage(
+        serverUrl: String,
+        prompt: String,
+        aspectRatio: String = "1:1",
+        quality: String = "standard"
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = normalizeHttpsUrl(serverUrl)
+            val payload = JSONObject()
+                .put("prompt", prompt)
+                .put("aspect_ratio", aspectRatio)
+                .put("quality", quality)
+            val req = Request.Builder()
+                .url("$base/api/media/generate")
+                .post(payload.toString().toRequestBody(jsonMedia))
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                val json = runCatching { JSONObject(body) }.getOrNull()
+                json?.optString("message", "Image generation unavailable.") ?: "HTTP ${resp.code}"
+            }
+        }
+    }
+
+    suspend fun generateVideo(
+        serverUrl: String,
+        prompt: String,
+        aspectRatio: String = "16:9",
+        durationSeconds: Int = 4
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = normalizeHttpsUrl(serverUrl)
+            val payload = JSONObject()
+                .put("prompt", prompt)
+                .put("aspect_ratio", aspectRatio)
+                .put("duration_seconds", durationSeconds)
+            val req = Request.Builder()
+                .url("$base/api/media/video/generate")
+                .post(payload.toString().toRequestBody(jsonMedia))
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                val json = runCatching { JSONObject(body) }.getOrNull()
+                json?.optString("message", "Video generation unavailable.") ?: "HTTP ${resp.code}"
+            }
+        }
+    }
+
+    // --- Phase 6: Bounded Goal Replanning ---
+    suspend fun replanGoal(serverUrl: String, goalId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = normalizeHttpsUrl(serverUrl)
+            val req = Request.Builder()
+                .url("$base/api/agent/goals/$goalId/replan")
+                .post("{}".toRequestBody(jsonMedia))
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    val body = resp.body?.string().orEmpty()
+                    val detail = runCatching { JSONObject(body).optString("detail") }.getOrDefault("")
+                    throw IllegalStateException(detail.ifBlank { "Replan failed (HTTP ${resp.code})" })
+                }
             }
         }
     }
