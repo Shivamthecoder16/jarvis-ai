@@ -344,7 +344,7 @@ fun ApiKeyManagerScreen() {
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier.fillMaxWidth().height(48.dp)
         ) {
-            Text("Test Configuration (Phase 1 Local Check)")
+            Text("Validate Key Format (Local Check)")
         }
 
         if (!feedback.isNullOrBlank()) {

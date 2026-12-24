@@ -57,7 +57,7 @@ enum class AiProvider(
 enum class ProviderConnectionStatus(val label: String) {
     NOT_CONFIGURED("Not Configured"),
     CONFIGURED("Configured (Unverified)"),
-    UNAVAILABLE("Unavailable (External AI Disabled in Phase 1)"),
+    UNAVAILABLE("Unavailable (Not Verified Online)"),
     CONNECTED("Connected")
 }
 
@@ -120,8 +120,7 @@ class Phase1LocalOnlyProviderAdapter(
         return ProviderTestResult(
             status = ProviderConnectionStatus.UNAVAILABLE,
             message = "Local format check passed for ${provider.displayName} (model: $model). " +
-                "External AI connections are disabled in Phase 1, so this key has not been sent " +
-                "or verified against ${provider.displayName} servers."
+                "No external AI call was made or verified against ${provider.displayName} servers."
         )
     }
 }

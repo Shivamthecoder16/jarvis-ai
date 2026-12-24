@@ -87,12 +87,13 @@ import com.jarvis.companion.ui.screens.ChatWorkspaceScreen
 import com.jarvis.companion.ui.screens.DashboardScreen
 import com.jarvis.companion.ui.screens.DeviceInfoScreen
 import com.jarvis.companion.ui.screens.PairDeviceScreen
+import com.jarvis.companion.ui.screens.ProjectsScreen
 import com.jarvis.companion.ui.screens.SettingsScreen
 import com.jarvis.companion.ui.theme.JarvisCompanionTheme
 import kotlinx.coroutines.launch
 
 private enum class SubRoute {
-    WORKSPACE, DEVICES, DEVICE_INFO, DIAGNOSTICS, API_KEYS, ACCOUNT, SETTINGS, PAIR
+    WORKSPACE, PROJECTS, DEVICES, DEVICE_INFO, DIAGNOSTICS, API_KEYS, ACCOUNT, SETTINGS, PAIR
 }
 
 @Composable
@@ -103,6 +104,8 @@ fun JarvisCompanionApp() {
     val keyStorage = remember { ApiKeyStorage(context) }
     val api = remember { JarvisApiClient() }
     val localConvStore = remember { com.jarvis.companion.data.LocalConversationStore(context) }
+    val localProjectStore = remember { com.jarvis.companion.data.LocalProjectStore(context) }
+    var projects by remember { mutableStateOf(localProjectStore.listProjects()) }
 
     var credentials by remember { mutableStateOf<PairedCredentials?>(storage.loadCredentials()) }
     var deviceInfo by remember { mutableStateOf<DeviceInfo?>(null) }
@@ -367,9 +370,9 @@ fun JarvisCompanionApp() {
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
 
-                SidebarNavRow(Icons.Rounded.FolderOpen, "Projects (Coming Soon)", false) {
-                    workspaceError = "Projects folders are planned for Phase 3."
-                    subRoute = SubRoute.WORKSPACE
+                SidebarNavRow(Icons.Rounded.FolderOpen, "Projects", subRoute == SubRoute.PROJECTS) {
+                    projects = localProjectStore.listProjects()
+                    subRoute = SubRoute.PROJECTS
                     closeIfPhone()
                 }
                 SidebarNavRow(Icons.Rounded.Devices, "Devices", subRoute == SubRoute.DEVICES) {
@@ -629,6 +632,44 @@ fun JarvisCompanionApp() {
                         },
                         onOpenAttachmentNotice = { workspaceError = it }
                     )
+
+                    SubRoute.PROJECTS -> SubPageScaffold("Projects", { subRoute = SubRoute.WORKSPACE }) {
+                        ProjectsScreen(
+                            projects = projects,
+                            onCreateProject = { name, desc ->
+                                localProjectStore.createProject(name, desc)
+                                projects = localProjectStore.listProjects()
+                            },
+                            onDeleteProject = { projId ->
+                                localProjectStore.deleteProject(projId)
+                                projects = localProjectStore.listProjects()
+                            },
+                            onStartProjectChat = { proj ->
+                                val created = localConvStore.createConversation(
+                                    title = "Project: ${proj.name}",
+                                    modelId = selectedModel?.id.orEmpty()
+                                )
+                                if (proj.description.isNotBlank()) {
+                                    val seed = listOf(
+                                        AgentChatEntry(
+                                            role = "assistant",
+                                            content = "Started project **${proj.name}**.\n\nNotes: ${proj.description}",
+                                            mode = "project"
+                                        )
+                                    )
+                                    localConvStore.saveMessages(created.id, seed, selectedModel?.id)
+                                    chatMessages = seed
+                                } else {
+                                    chatMessages = emptyList()
+                                }
+                                activeConversationId = created.id
+                                refreshConversations()
+                                workspaceError = null
+                                appMode = AppMode.CHAT
+                                subRoute = SubRoute.WORKSPACE
+                            }
+                        )
+                    }
 
                     SubRoute.DEVICES -> SubPageScaffold("Device Manager", { subRoute = SubRoute.WORKSPACE }) {
                         val effectiveCreds = credentials ?: PairedCredentials(

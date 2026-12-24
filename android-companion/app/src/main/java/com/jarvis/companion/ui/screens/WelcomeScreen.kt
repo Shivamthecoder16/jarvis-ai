@@ -65,7 +65,7 @@ fun WelcomeScreen(onStartPairing: () -> Unit) {
             modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Phase 1A + 1B Security Boundaries", fontWeight = FontWeight.SemiBold, color = JarvisCyan)
+                Text("Security & Privacy Boundaries", fontWeight = FontWeight.SemiBold, color = JarvisCyan)
                 Text("• Encrypted HTTPS / WSS transport only", color = JarvisTextSecondary)
                 Text("• One-time pairing code + Keystore-encrypted device token", color = JarvisTextSecondary)
                 Text("• Zero server secrets or AI API keys stored in the APK", color = JarvisTextSecondary)
