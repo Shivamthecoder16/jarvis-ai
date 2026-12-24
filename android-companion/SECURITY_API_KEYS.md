@@ -8,7 +8,7 @@
 - **Persistence Guarantee**: Credentials survive app restarts and normal app updates. They are **not permanent** — uninstalling the app, clearing app storage, or performing a device factory reset permanently removes them.
 
 ## Data-Exposure Protections
-- **Screenshots & Recording Blocked**: `MainActivity` sets `WindowManager.LayoutParams.FLAG_SECURE`, preventing screenshots, screen recording, and Android recents thumbnails from capturing API keys or pairing tokens.
+- **Scoped Screenshot Protection**: Sensitive screens (`ApiKeyManagerScreen` and `PairDeviceScreen`) apply `WindowManager.LayoutParams.FLAG_SECURE` via `SecureScreenEffect()` only while displayed, preventing screenshots/recording of API keys and pairing codes while allowing normal screenshots on Home, Chat, Agent, Settings, and conversation history.
 - **No Cloud Backups**: `android:allowBackup="false"` and `android:fullBackupContent="false"` in `AndroidManifest.xml`.
 - **No Cleartext Traffic**: `android:usesCleartextTraffic="false"` (HTTPS/WSS enforced).
 - **Masked Display Only**: `ApiKeyValidator.mask()` displays only the first 4 and last 4 characters of saved keys (`AIza••••••••9x2F`).

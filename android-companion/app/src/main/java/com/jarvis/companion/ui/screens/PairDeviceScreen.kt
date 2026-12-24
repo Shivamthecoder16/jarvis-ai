@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.jarvis.companion.ui.components.SecureScreenEffect
 import com.jarvis.companion.ui.theme.JarvisRose
 import com.jarvis.companion.ui.theme.JarvisTextSecondary
 
@@ -37,6 +38,7 @@ fun PairDeviceScreen(
     onPair: (serverUrl: String, code: String, deviceName: String) -> Unit,
     onBack: () -> Unit
 ) {
+    SecureScreenEffect()
     var serverUrl by remember { mutableStateOf("https://") }
     var pairingCode by remember { mutableStateOf("") }
     var deviceName by remember { mutableStateOf("${Build.MANUFACTURER} ${Build.MODEL}".trim()) }

@@ -47,6 +47,7 @@ import com.jarvis.companion.data.ApiKeyValidator
 import com.jarvis.companion.data.Phase1LocalOnlyProviderAdapter
 import com.jarvis.companion.data.ProviderConnectionStatus
 import com.jarvis.companion.ui.theme.JarvisAmber
+import com.jarvis.companion.ui.components.SecureScreenEffect
 import com.jarvis.companion.ui.theme.JarvisCyan
 import com.jarvis.companion.ui.theme.JarvisEmerald
 import com.jarvis.companion.ui.theme.JarvisRose
@@ -57,6 +58,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ApiKeyManagerScreen() {
+    SecureScreenEffect()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val storage = remember { ApiKeyStorage(context) }
