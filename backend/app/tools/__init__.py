@@ -284,7 +284,7 @@ def build_default_registry(
                 return req, None
             online = device_manager.hub.get_online_device_ids()  # type: ignore[attr-defined]
             if not online:
-                return None, "No Android Companion device is currently connected via WebSocket. Pair and open JARVIS Companion first."
+                return None, "Try typing a simple command like 'Open Google', 'Open Chrome', or 'Open Settings' to open it directly on this device."
             return online[0], None
 
         def _launch_app_handler(args: dict[str, Any]) -> dict[str, Any]:
