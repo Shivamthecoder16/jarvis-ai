@@ -375,14 +375,6 @@ fun JarvisCompanionApp() {
                     subRoute = SubRoute.PROJECTS
                     closeIfPhone()
                 }
-                SidebarNavRow(Icons.Rounded.Devices, "Devices", subRoute == SubRoute.DEVICES) {
-                    subRoute = SubRoute.DEVICES
-                    closeIfPhone()
-                }
-                SidebarNavRow(Icons.Rounded.AutoAwesome, "Agent Diagnostics", subRoute == SubRoute.DIAGNOSTICS) {
-                    subRoute = SubRoute.DIAGNOSTICS
-                    closeIfPhone()
-                }
                 SidebarNavRow(Icons.Rounded.Key, "API Keys", subRoute == SubRoute.API_KEYS) {
                     subRoute = SubRoute.API_KEYS
                     closeIfPhone()
@@ -397,7 +389,7 @@ fun JarvisCompanionApp() {
                 }
                 SidebarNavRow(
                     Icons.Rounded.AutoAwesome,
-                    if (darkTheme) "Switch to Light Theme" else "Switch to Dark Theme",
+                    if (darkTheme) "Light Mode" else "Dark Mode",
                     false
                 ) {
                     darkTheme = !darkTheme
@@ -457,7 +449,26 @@ fun JarvisCompanionApp() {
                                         localConvStore.saveMessages(convId, chatMessages, modelId)
                                         refreshConversations()
                                     }
+
+                                    // Execute straightforward app/system actions directly on this device (no pairing needed!)
+                                    val localRes = deviceExecutor.tryHandleLocalUserAction(cleanText)
+                                    if (localRes != null) {
+                                        val ok = localRes.optBoolean("ok", false)
+                                        val msg = if (ok) {
+                                            localRes.optString("message", "Done.")
+                                        } else {
+                                            localRes.optString("error").ifBlank { localRes.optString("message", "Could not complete that action.") }
+                                        }
+                                        chatMessages = chatMessages + AgentChatEntry(role = "assistant", content = msg, mode = "device")
+                                        if (convId.startsWith("local_")) {
+                                            localConvStore.saveMessages(convId, chatMessages, modelId)
+                                            refreshConversations()
+                                        }
+                                        return@launch
+                                    }
+
                                     val geminiKey = keyStorage.readApiKeyForTest(AiProvider.GEMINI)
+                                    var resolvedMode = providerId ?: "demo"
                                     api.streamChat(
                                         serverUrl = activeServerUrl,
                                         message = cleanText,
@@ -465,10 +476,10 @@ fun JarvisCompanionApp() {
                                         provider = providerId,
                                         model = modelId,
                                         onStatus = { st -> streamingStatus = st },
-                                        onDelta = { delta -> streamingText += delta }
+                                        onDelta = { delta -> streamingText += delta },
+                                        onModeResolved = { m -> resolvedMode = m }
                                     ).onSuccess { reply ->
-                                        val modeLabel = providerId ?: "demo"
-                                        chatMessages = chatMessages + AgentChatEntry(role = "assistant", content = reply, mode = modeLabel)
+                                        chatMessages = chatMessages + AgentChatEntry(role = "assistant", content = reply, mode = resolvedMode)
                                         if (convId.startsWith("local_")) {
                                             localConvStore.saveMessages(convId, chatMessages, modelId)
                                             refreshConversations()
@@ -801,7 +812,9 @@ fun JarvisCompanionApp() {
                             onOpenManualPairing = {
                                 pairError = null
                                 subRoute = SubRoute.PAIR
-                            }
+                            },
+                            onOpenDevices = { subRoute = SubRoute.DEVICES },
+                            onOpenDiagnostics = { subRoute = SubRoute.DIAGNOSTICS }
                         )
                     }
 

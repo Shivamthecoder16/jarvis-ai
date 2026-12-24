@@ -354,7 +354,8 @@ class JarvisApiClient(
         fileName: String? = null,
         fileContent: String? = null,
         onStatus: (String) -> Unit = {},
-        onDelta: (String) -> Unit = {}
+        onDelta: (String) -> Unit = {},
+        onModeResolved: (String) -> Unit = {}
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val base = normalizeHttpsUrl(serverUrl)
@@ -403,6 +404,10 @@ class JarvisApiClient(
                                     }
                                     "done" -> {
                                         val resObj = ev.optJSONObject("result")
+                                        val actualMode = resObj?.optString("mode", "").orEmpty()
+                                        if (actualMode.isNotBlank()) {
+                                            onModeResolved(actualMode)
+                                        }
                                         val msgContent = resObj?.optJSONObject("message")?.optString("content", "").orEmpty()
                                         val directReply = resObj?.optString("reply", "").orEmpty()
                                         val resolved = msgContent.ifBlank { directReply }

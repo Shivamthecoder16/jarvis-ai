@@ -302,15 +302,13 @@ fun ChatWorkspaceScreen(
                             modifier = Modifier.size(28.dp)
                         )
                         Text(
-                            text = "What can I help with?",
+                            text = "Hi! How can I help?",
                             style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
-                            text = selectedModel?.let {
-                                if (it.isSimulated) "Demo Mode active — add a key in Keys for live AI."
-                                else it.description
-                            } ?: "Ask anything or switch to Agent mode to plan tasks.",
+                            text = "Tap an idea below or ask me anything.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -320,12 +318,16 @@ fun ChatWorkspaceScreen(
                             modifier = Modifier.padding(top = 4.dp)
                         ) {
                             SuggestionChip(
+                                onClick = { if (!isStreaming) onSendChat("Open YouTube") },
+                                label = { Text("Open YouTube", style = MaterialTheme.typography.labelMedium) }
+                            )
+                            SuggestionChip(
                                 onClick = { if (!isStreaming) onSendChat("What can you do?") },
                                 label = { Text("What can you do?", style = MaterialTheme.typography.labelMedium) }
                             )
                             SuggestionChip(
-                                onClick = { if (!isStreaming) onSendChat("Calculate (245 * 18) + sqrt(625)") },
-                                label = { Text("Run a calculation", style = MaterialTheme.typography.labelMedium) }
+                                onClick = { if (!isStreaming) onSendChat("Calculate 25 * 4") },
+                                label = { Text("25 × 4", style = MaterialTheme.typography.labelMedium) }
                             )
                         }
                     }

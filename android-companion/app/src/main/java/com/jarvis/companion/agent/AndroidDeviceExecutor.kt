@@ -393,6 +393,75 @@ class AndroidDeviceExecutor(private val context: Context) {
         return result(commandId, if (ok) "ok" else "failed", ok, "System", "android", msg, error = if (ok) null else msg)
     }
 
+    /**
+     * Handles straightforward local device requests directly on this phone/tablet
+     * (e.g. "open google", "open settings", "open youtube", "go home") so users never
+     * need pairing codes or a WebSocket connection just to launch an app on their own device.
+     * Returns null when the message is a normal AI chat prompt.
+     */
+    fun tryHandleLocalUserAction(rawText: String): JSONObject? {
+        val text = rawText.trim()
+        if (text.length > 60) return null
+        val low = text.lowercase().trimEnd('.', '!', '?').trim()
+        val cmdId = "local_${System.currentTimeMillis()}"
+
+        if (low in setOf("go home", "home screen", "open home")) {
+            return handleGlobalNav(cmdId, "home")
+        }
+        if (low in setOf("go back", "navigate back")) {
+            return handleGlobalNav(cmdId, "back")
+        }
+
+        val match = Regex("^(?:open|launch|start)\\s+(?:the\\s+)?(.+?)(?:\\s+app)?$").find(low) ?: return null
+        var target = match.groupValues[1].trim()
+        if (target.isEmpty() || target in setOf("it", "that", "this", "a", "an", "file", "link", "url")) {
+            return null
+        }
+
+        // Common spelling aliases
+        val aliases = mapOf(
+            "goggle" to "google",
+            "ggle" to "google",
+            "googl" to "google",
+            "yt" to "youtube",
+            "watsapp" to "whatsapp",
+            "whatapp" to "whatsapp",
+            "wa" to "whatsapp",
+            "calc" to "calculator",
+            "setting" to "settings",
+            "wi-fi" to "wifi",
+            "wifi settings" to "wifi",
+            "bluetooth settings" to "bluetooth"
+        )
+        target = aliases[target] ?: target
+
+        if (target in setOf("settings", "wifi", "bluetooth", "display", "sound", "battery", "accessibility", "apps")) {
+            val page = if (target == "settings") "main" else target
+            return execute(cmdId, "open_settings", JSONObject().put("page", page))
+        }
+
+        val knownPackages = mapOf(
+            "google" to "com.google.android.googlequicksearchbox",
+            "chrome" to "com.android.chrome",
+            "google chrome" to "com.android.chrome",
+            "youtube" to "com.google.android.youtube",
+            "whatsapp" to "com.whatsapp",
+            "gmail" to "com.google.android.gm",
+            "maps" to "com.google.android.apps.maps",
+            "play store" to "com.android.vending",
+            "calculator" to "com.google.android.calculator",
+            "camera" to "com.android.camera"
+        )
+        val pkg = knownPackages[target].orEmpty()
+        val payload = JSONObject().put("app_name", target)
+        if (pkg.isNotEmpty() && context.packageManager.getLaunchIntentForPackage(pkg) != null) {
+            payload.put("package_name", pkg).put("package", pkg)
+        } else if (target == "google" && context.packageManager.getLaunchIntentForPackage("com.android.chrome") != null) {
+            payload.put("package_name", "com.android.chrome").put("package", "com.android.chrome").put("app_name", "Chrome")
+        }
+        return execute(cmdId, "launch_app", payload)
+    }
+
     private fun result(
         commandId: String,
         status: String,

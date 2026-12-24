@@ -41,7 +41,9 @@ fun SettingsScreen(
     onUpdateHeartbeat: (Int) -> Unit,
     onUpdateAutoReconnect: (Boolean) -> Unit,
     onUnpair: () -> Unit,
-    onOpenManualPairing: (() -> Unit)? = null
+    onOpenManualPairing: (() -> Unit)? = null,
+    onOpenDevices: (() -> Unit)? = null,
+    onOpenDiagnostics: (() -> Unit)? = null
 ) {
     var sliderValue by remember(heartbeatSeconds) { mutableFloatStateOf(heartbeatSeconds.toFloat()) }
     var autoRec by remember(autoReconnect) { mutableStateOf(autoReconnect) }
@@ -58,6 +60,41 @@ fun SettingsScreen(
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold
         )
+
+        if (onOpenDevices != null || onOpenDiagnostics != null) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Advanced (Optional)", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "You don't need these for normal chatting or opening apps on this device.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (onOpenDevices != null) {
+                        OutlinedButton(
+                            onClick = onOpenDevices,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth().height(46.dp)
+                        ) {
+                            Text("Connected Devices")
+                        }
+                    }
+                    if (onOpenDiagnostics != null) {
+                        OutlinedButton(
+                            onClick = onOpenDiagnostics,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth().height(46.dp)
+                        ) {
+                            Text("Agent Diagnostics")
+                        }
+                    }
+                }
+            }
+        }
 
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
