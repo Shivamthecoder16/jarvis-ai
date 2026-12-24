@@ -521,6 +521,7 @@ fun JarvisCompanionApp() {
                                         val convId = activeConversationId
                                         chatMessages = chatMessages + AgentChatEntry(role = "user", content = prompt)
                                         val geminiKey = keyStorage.readApiKeyForTest(AiProvider.GEMINI)
+                                        var resolvedMode = providerId ?: "demo"
                                         api.streamChat(
                                             serverUrl = activeServerUrl,
                                             message = prompt,
@@ -528,10 +529,10 @@ fun JarvisCompanionApp() {
                                             provider = providerId,
                                             model = modelId,
                                             onStatus = { st -> streamingStatus = st },
-                                            onDelta = { delta -> streamingText += delta }
+                                            onDelta = { delta -> streamingText += delta },
+                                            onModeResolved = { m -> resolvedMode = m }
                                         ).onSuccess { reply ->
-                                            val modeLabel = providerId ?: "demo"
-                                            chatMessages = chatMessages + AgentChatEntry(role = "assistant", content = reply, mode = modeLabel)
+                                            chatMessages = chatMessages + AgentChatEntry(role = "assistant", content = reply, mode = resolvedMode)
                                             if (convId != null && convId.startsWith("local_")) {
                                                 localConvStore.saveMessages(convId, chatMessages, modelId)
                                                 refreshConversations()
@@ -553,6 +554,24 @@ fun JarvisCompanionApp() {
                         onCreateGoal = { goal ->
                             scope.launch {
                                 workspaceError = null
+                                val localRes = deviceExecutor.tryHandleLocalUserAction(goal)
+                                if (localRes != null) {
+                                    val ok = localRes.optBoolean("ok", false)
+                                    val summary = if (ok) {
+                                        localRes.optString("message", "Completed on this device.")
+                                    } else {
+                                        localRes.optString("error").ifBlank { localRes.optString("message", "Could not run on this device.") }
+                                    }
+                                    agentGoals = listOf(
+                                        AgentGoalEntry(
+                                            id = localRes.optString("command_id", "local_${System.currentTimeMillis()}"),
+                                            goal = goal,
+                                            status = if (ok) "completed" else "failed",
+                                            summary = summary
+                                        )
+                                    ) + agentGoals
+                                    return@launch
+                                }
                                 isStreaming = true
                                 api.createGoal(activeServerUrl, goal).onFailure { workspaceError = it.message }
                                 api.fetchGoals(activeServerUrl).onSuccess { agentGoals = it }

@@ -402,17 +402,23 @@ class AndroidDeviceExecutor(private val context: Context) {
     fun tryHandleLocalUserAction(rawText: String): JSONObject? {
         val text = rawText.trim()
         if (text.length > 60) return null
-        val low = text.lowercase().trimEnd('.', '!', '?').trim()
+        val stripped = text.lowercase()
+            .trimEnd('.', '!', '?')
+            .replace(Regex("^(?:(?:hey|hi|ok|okay)\\s+)?jarvis[,\\s]+"), "")
+            .replace(Regex("^(?:please\\s+|can you\\s+|could you\\s+|would you\\s+|i want to\\s+|help me\\s+)+"), "")
+            .replace(Regex("\\s+please$"), "")
+            .trim()
+        val low = stripped
         val cmdId = "local_${System.currentTimeMillis()}"
 
-        if (low in setOf("go home", "home screen", "open home")) {
+        if (low in setOf("go home", "home screen", "open home", "home")) {
             return handleGlobalNav(cmdId, "home")
         }
-        if (low in setOf("go back", "navigate back")) {
+        if (low in setOf("go back", "navigate back", "back")) {
             return handleGlobalNav(cmdId, "back")
         }
 
-        val match = Regex("^(?:open|launch|start)\\s+(?:the\\s+)?(.+?)(?:\\s+app)?$").find(low) ?: return null
+        val match = Regex("^(?:open|launch|start|show)\\s+(?:the\\s+)?(?:my\\s+)?(.+?)(?:\\s+app)?$").find(low) ?: return null
         var target = match.groupValues[1].trim()
         if (target.isEmpty() || target in setOf("it", "that", "this", "a", "an", "file", "link", "url")) {
             return null
