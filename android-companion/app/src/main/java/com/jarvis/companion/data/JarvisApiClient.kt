@@ -305,4 +305,196 @@ class JarvisApiClient(
             return Pair(token, profile)
         }
     }
+
+    // --- Phase 2: Dynamic Model Catalog ---
+    suspend fun fetchModels(serverUrl: String): Result<List<ModelCatalogItem>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = normalizeHttpsUrl(serverUrl)
+            val req = Request.Builder().url("$base/api/models").get().build()
+            client.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) throw IllegalStateException("Models failed (HTTP ${resp.code})")
+                val arr = JSONObject(body).optJSONArray("models")
+                buildList {
+                    if (arr != null) {
+                        for (i in 0 until arr.length()) {
+                            val m = arr.getJSONObject(i)
+                            add(
+                                ModelCatalogItem(
+                                    id = m.optString("id", ""),
+                                    provider = m.optString("provider", ""),
+                                    displayName = m.optString("display_name", m.optString("id", "")),
+                                    category = m.optString("category", "fast"),
+                                    description = m.optString("description", ""),
+                                    available = m.optBoolean("available", false),
+                                    requiresClientKey = m.optBoolean("requires_client_key", false),
+                                    isSimulated = m.optBoolean("is_simulated", false)
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // --- Phase 2: Real SSE Streaming Chat ---
+    suspend fun streamChat(
+        serverUrl: String,
+        message: String,
+        geminiApiKey: String? = null,
+        onStatus: (String) -> Unit = {},
+        onDelta: (String) -> Unit = {}
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = normalizeHttpsUrl(serverUrl)
+            val payload = JSONObject().put("message", message)
+            val reqBuilder = Request.Builder()
+                .url("$base/api/chat/stream")
+                .header("Accept", "text/event-stream")
+                .post(payload.toString().toRequestBody(jsonMedia))
+            if (!geminiApiKey.isNullOrBlank()) {
+                reqBuilder.header("X-Gemini-API-Key", geminiApiKey.trim())
+            }
+            val fullReply = StringBuilder()
+            client.newCall(reqBuilder.build()).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    val body = resp.body?.string().orEmpty()
+                    val detail = runCatching { JSONObject(body).optString("detail") }.getOrDefault("")
+                    throw IllegalStateException(detail.ifBlank { "Stream failed (HTTP ${resp.code})" })
+                }
+                val reader = resp.body?.byteStream()?.bufferedReader()
+                    ?: throw IllegalStateException("Empty stream response.")
+                reader.use { br ->
+                    var line = br.readLine()
+                    while (line != null) {
+                        if (line.startsWith("data:")) {
+                            val raw = line.removePrefix("data:").trim()
+                            if (raw.isNotEmpty()) {
+                                val ev = runCatching { JSONObject(raw) }.getOrNull()
+                                when (ev?.optString("type")) {
+                                    "status" -> onStatus(ev.optString("message", ""))
+                                    "token" -> {
+                                        val delta = ev.optString("delta", "")
+                                        fullReply.append(delta)
+                                        onDelta(delta)
+                                    }
+                                    "done" -> {
+                                        val r = ev.optJSONObject("result")?.optString("reply", "").orEmpty()
+                                        if (fullReply.isEmpty() && r.isNotEmpty()) {
+                                            fullReply.append(r)
+                                            onDelta(r)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        line = br.readLine()
+                    }
+                }
+            }
+            fullReply.toString().ifBlank { "Done." }
+        }
+    }
+
+    // --- Phase 2: Account Conversations CRUD ---
+    suspend fun listConversations(
+        serverUrl: String,
+        sessionToken: String,
+        query: String = ""
+    ): Result<List<ConversationSummary>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = normalizeHttpsUrl(serverUrl)
+            val suffix = if (query.isNotBlank()) "?q=${java.net.URLEncoder.encode(query.trim(), "UTF-8")}" else ""
+            val req = Request.Builder()
+                .url("$base/api/account/conversations$suffix")
+                .header("Authorization", "Bearer $sessionToken")
+                .get()
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) throw IllegalStateException("Conversations failed (HTTP ${resp.code})")
+                val arr = JSONObject(body).optJSONArray("conversations")
+                buildList {
+                    if (arr != null) {
+                        for (i in 0 until arr.length()) {
+                            val c = arr.getJSONObject(i)
+                            add(
+                                ConversationSummary(
+                                    id = c.getString("id"),
+                                    title = c.optString("title", "New Conversation"),
+                                    updatedAt = c.optString("updated_at", ""),
+                                    messageCount = c.optJSONArray("messages")?.length() ?: 0
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun createConversation(
+        serverUrl: String,
+        sessionToken: String,
+        title: String
+    ): Result<ConversationSummary> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = normalizeHttpsUrl(serverUrl)
+            val payload = JSONObject().put("title", title.ifBlank { "New Conversation" })
+            val req = Request.Builder()
+                .url("$base/api/account/conversations")
+                .header("Authorization", "Bearer $sessionToken")
+                .post(payload.toString().toRequestBody(jsonMedia))
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) throw IllegalStateException("Create chat failed (HTTP ${resp.code})")
+                val c = JSONObject(body).getJSONObject("conversation")
+                ConversationSummary(
+                    id = c.getString("id"),
+                    title = c.optString("title", title),
+                    updatedAt = c.optString("updated_at", "")
+                )
+            }
+        }
+    }
+
+    suspend fun renameConversation(
+        serverUrl: String,
+        sessionToken: String,
+        convId: String,
+        newTitle: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = normalizeHttpsUrl(serverUrl)
+            val payload = JSONObject().put("title", newTitle.trim())
+            val req = Request.Builder()
+                .url("$base/api/account/conversations/$convId")
+                .header("Authorization", "Bearer $sessionToken")
+                .patch(payload.toString().toRequestBody(jsonMedia))
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) throw IllegalStateException("Rename failed (HTTP ${resp.code})")
+            }
+        }
+    }
+
+    suspend fun deleteConversation(
+        serverUrl: String,
+        sessionToken: String,
+        convId: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = normalizeHttpsUrl(serverUrl)
+            val req = Request.Builder()
+                .url("$base/api/account/conversations/$convId")
+                .header("Authorization", "Bearer $sessionToken")
+                .delete()
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) throw IllegalStateException("Delete failed (HTTP ${resp.code})")
+            }
+        }
+    }
 }
