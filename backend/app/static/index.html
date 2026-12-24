@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>JARVIS AI API</title>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #0e0e10;
+      color: #f4f4f5;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    main {
+      width: min(440px, 90vw);
+      padding: 28px;
+      border-radius: 14px;
+      background: #18181b;
+      border: 1px solid #27272a;
+    }
+    h1 { margin: 0 0 8px; font-size: 1.35rem; font-weight: 600; }
+    p { margin: 0 0 18px; color: #a1a1aa; font-size: 0.95rem; line-height: 1.5; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; }
+    a {
+      display: inline-block;
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      text-decoration: none;
+      font-weight: 500;
+    }
+    .primary { background: #f4f4f5; color: #0e0e10; }
+    .secondary { background: #26262b; color: #f4f4f5; }
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      margin-bottom: 14px;
+      font-size: 0.85rem;
+      color: #a1a1aa;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #52525b; }
+    .dot.ok { background: #34d399; }
+    .dot.err { background: #f87171; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="status"><span id="dot" class="dot"></span><span id="label">Checking API status…</span></div>
+    <h1>JARVIS AI API</h1>
+    <p>Backend server powering the JARVIS Companion Android app. Use the Android app to chat, manage projects, and run Agent Mode.</p>
+    <div class="row">
+      <a class="primary" href="https://github.com/Shivamthecoder16/jarvis-companion-releases" target="_blank" rel="noopener">Download Android App</a>
+      <a class="secondary" href="/api/health">Health JSON</a>
+    </div>
+  </main>
+  <script>
+    fetch('/api/health')
+      .then(r => r.ok ? r.json() : Promise.reject(r.status))
+      .then(() => {
+        document.getElementById('dot').classList.add('ok');
+        document.getElementById('label').textContent = 'API Online';
+      })
+      .catch(() => {
+        document.getElementById('dot').classList.add('err');
+        document.getElementById('label').textContent = 'API Unavailable';
+      });
+  </script>
+</body>
+</html>
