@@ -66,6 +66,11 @@ def create_app(app_settings: Settings | None = None, db_path: str | None = None)
         allow_headers=["*"],
     )
 
+    from app.security_middleware import PublicSecurityMiddleware, SlidingWindowRateLimiter
+    public_limiter = SlidingWindowRateLimiter()
+    app.add_middleware(PublicSecurityMiddleware, limiter=public_limiter)
+    app.state.rate_limiter = public_limiter
+
     agent_engine = AutonomousAgentEngine(db, executor)
     multi_user = MultiUserService(db)
 
