@@ -34,7 +34,8 @@ import kotlin.random.Random
 class JarvisWebSocketManager(
     private val heartbeatIntervalSecondsProvider: () -> Int,
     private val autoReconnectProvider: () -> Boolean,
-    private val onAuthExpired: () -> Unit
+    private val onAuthExpired: () -> Unit,
+    private val onCommand: ((commandId: String, type: String, payload: JSONObject) -> JSONObject)? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val client = OkHttpClient.Builder()
@@ -115,13 +116,32 @@ class JarvisWebSocketManager(
                 runCatching {
                     val json = JSONObject(text)
                     val serverTime = json.optString("server_time", Instant.now().toString())
-                    when (json.optString("type")) {
-                        "connected", "heartbeat_ack", "pong" -> {
+                    val msgType = json.optString("type")
+                    when (msgType) {
+                        "connected", "heartbeat_ack", "pong", "command_ack" -> {
                             _telemetry.value = _telemetry.value.copy(
                                 state = ConnectionState.CONNECTED,
                                 lastHeartbeatAt = Instant.now().toString(),
                                 lastServerTime = serverTime
                             )
+                        }
+                        "ping", "cancel_task", "launch_app", "open_settings", "list_apps", "ui_inspect_request" -> {
+                            val cmdId = json.optString("id", json.optString("command_id", ""))
+                            val payload = json.optJSONObject("payload") ?: JSONObject()
+                            val handler = onCommand
+                            if (handler != null) {
+                                scope.launch {
+                                    val reply = runCatching { handler(cmdId, msgType, payload) }
+                                        .getOrElse {
+                                            JSONObject()
+                                                .put("type", "command_result")
+                                                .put("command_id", cmdId)
+                                                .put("ok", false)
+                                                .put("message", "Execution error: ${it.message}")
+                                        }
+                                    webSocket.send(reply.toString())
+                                }
+                            }
                         }
                     }
                 }

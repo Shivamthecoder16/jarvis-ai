@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,10 +26,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -40,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -55,6 +59,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -87,12 +93,15 @@ fun ChatWorkspaceScreen(
     onAttachFileContent: (fileName: String, content: String) -> Unit = { _, _ -> },
     onAttachImageBase64: (base64: String, mimeType: String) -> Unit = { _, _ -> },
     screenUseArmed: Boolean = false,
-    onStopScreenUse: () -> Unit = {}
+    onStopScreenUse: () -> Unit = {},
+    onStopStreaming: () -> Unit = {},
+    onRegenerateLast: () -> Unit = {}
 ) {
     var input by remember { mutableStateOf("") }
     var showModelSheet by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val context = androidx.compose.ui.platform.LocalContext.current
+    val clipboard = LocalClipboardManager.current
 
     val filePicker = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
@@ -305,6 +314,20 @@ fun ChatWorkspaceScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(top = 4.dp)
+                        ) {
+                            SuggestionChip(
+                                onClick = { if (!isStreaming) onSendChat("What can you do?") },
+                                label = { Text("What can you do?", style = MaterialTheme.typography.labelMedium) }
+                            )
+                            SuggestionChip(
+                                onClick = { if (!isStreaming) onSendChat("Calculate (245 * 18) + sqrt(625)") },
+                                label = { Text("Run a calculation", style = MaterialTheme.typography.labelMedium) }
+                            )
+                        }
                     }
                 } else {
                     LazyColumn(
@@ -315,7 +338,7 @@ fun ChatWorkspaceScreen(
                             .padding(horizontal = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        items(messages) { msg ->
+                        itemsIndexed(messages) { idx, msg ->
                             if (msg.role == "user") {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                     Surface(
@@ -326,6 +349,7 @@ fun ChatWorkspaceScreen(
                                         Text(
                                             text = msg.content,
                                             style = MaterialTheme.typography.bodyLarge,
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                                         )
                                     }
@@ -333,12 +357,41 @@ fun ChatWorkspaceScreen(
                             } else {
                                 Column(modifier = Modifier.fillMaxWidth()) {
                                     MarkdownMessage(content = msg.content)
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = if (msg.mode == "demo") "Demo mode (simulated)" else msg.mode,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = if (msg.mode == "demo") "Demo mode (simulated)" else msg.mode,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        IconButton(
+                                            onClick = { clipboard.setText(AnnotatedString(msg.content)) },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.ContentCopy,
+                                                contentDescription = "Copy response",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                        if (idx == messages.lastIndex && !isStreaming) {
+                                            IconButton(
+                                                onClick = onRegenerateLast,
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.Refresh,
+                                                    contentDescription = "Regenerate response",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -496,6 +549,11 @@ fun ChatWorkspaceScreen(
                         },
                         maxLines = 4,
                         colors = TextFieldDefaults.colors(
+                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            cursorColor = MaterialTheme.colorScheme.primary,
+                            focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             focusedContainerColor = Color.Transparent,
                             unfocusedContainerColor = Color.Transparent,
                             focusedIndicatorColor = Color.Transparent,
@@ -518,30 +576,39 @@ fun ChatWorkspaceScreen(
                     ) {
                         Icon(Icons.Rounded.Mic, contentDescription = "Voice input", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    IconButton(
-                        onClick = {
-                            val trimmed = input.trim()
-                            if (trimmed.isNotEmpty() && !isStreaming) {
-                                input = ""
-                                if (mode == AppMode.CHAT) onSendChat(trimmed) else onCreateGoal(trimmed)
-                            }
-                        },
-                        enabled = input.isNotBlank() && !isStreaming,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (input.isNotBlank() && !isStreaming) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.surfaceVariant
+                    if (isStreaming) {
+                        IconButton(
+                            onClick = onStopStreaming,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(JarvisRose)
+                        ) {
+                            Icon(
+                                Icons.Rounded.Stop,
+                                contentDescription = "Stop generating",
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
                             )
-                    ) {
-                        if (isStreaming) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        } else {
+                        }
+                    } else {
+                        IconButton(
+                            onClick = {
+                                val trimmed = input.trim()
+                                if (trimmed.isNotEmpty()) {
+                                    input = ""
+                                    if (mode == AppMode.CHAT) onSendChat(trimmed) else onCreateGoal(trimmed)
+                                }
+                            },
+                            enabled = input.isNotBlank(),
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (input.isNotBlank()) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.surfaceVariant
+                                )
+                        ) {
                             Icon(
                                 Icons.Rounded.ArrowUpward,
                                 contentDescription = "Send",

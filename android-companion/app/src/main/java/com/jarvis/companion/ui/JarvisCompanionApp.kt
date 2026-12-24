@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Devices
@@ -133,11 +134,14 @@ fun JarvisCompanionApp() {
     var streamingText by remember { mutableStateOf("") }
     var streamingStatus by remember { mutableStateOf<String?>(null) }
     var isStreaming by remember { mutableStateOf(false) }
+    var streamJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var darkTheme by remember { mutableStateOf(true) }
     var agentGoals by remember { mutableStateOf<List<AgentGoalEntry>>(emptyList()) }
     var workspaceError by remember { mutableStateOf<String?>(null) }
 
     val defaultServerUrl = "https://jarvis-ai-545601576045.asia-south1.run.app"
     val activeServerUrl = credentials?.serverUrl ?: defaultServerUrl
+    val deviceExecutor = remember { com.jarvis.companion.agent.AndroidDeviceExecutor(context.applicationContext) }
 
     fun refreshModels() {
         scope.launch {
@@ -179,6 +183,9 @@ fun JarvisCompanionApp() {
                 storage.clearCredentials()
                 credentials = null
                 deviceInfo = null
+            },
+            onCommand = { cmdId, cmdType, payload ->
+                deviceExecutor.execute(cmdId, cmdType, payload)
             }
         )
     }
@@ -380,11 +387,18 @@ fun JarvisCompanionApp() {
                     subRoute = SubRoute.SETTINGS
                     closeIfPhone()
                 }
+                SidebarNavRow(
+                    Icons.Rounded.AutoAwesome,
+                    if (darkTheme) "Switch to Light Theme" else "Switch to Dark Theme",
+                    false
+                ) {
+                    darkTheme = !darkTheme
+                }
             }
         }
     }
 
-    JarvisCompanionTheme {
+    JarvisCompanionTheme(darkTheme = darkTheme) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isTablet = maxWidth >= 840.dp
 
@@ -416,46 +430,105 @@ fun JarvisCompanionApp() {
                         onSendChat = { text ->
                             if (isStreaming || text.isBlank()) return@ChatWorkspaceScreen
                             val cleanText = text.trim()
-                            scope.launch {
-                                workspaceError = null
-                                isStreaming = true
-                                streamingText = ""
-                                streamingStatus = "Thinking..."
-                                val modelId = selectedModel?.id
-                                val providerId = selectedModel?.provider
-                                val convId = activeConversationId ?: run {
-                                    val created = localConvStore.createConversation(cleanText.take(40), modelId.orEmpty())
-                                    activeConversationId = created.id
-                                    refreshConversations()
-                                    created.id
-                                }
-                                chatMessages = chatMessages + AgentChatEntry(role = "user", content = cleanText)
-                                if (convId.startsWith("local_")) {
-                                    localConvStore.saveMessages(convId, chatMessages, modelId)
-                                    refreshConversations()
-                                }
-                                val geminiKey = keyStorage.readApiKeyForTest(AiProvider.GEMINI)
-                                api.streamChat(
-                                    serverUrl = activeServerUrl,
-                                    message = cleanText,
-                                    geminiApiKey = geminiKey,
-                                    provider = providerId,
-                                    model = modelId,
-                                    onStatus = { st -> streamingStatus = st },
-                                    onDelta = { delta -> streamingText += delta }
-                                ).onSuccess { reply ->
-                                    val modeLabel = providerId ?: "demo"
-                                    chatMessages = chatMessages + AgentChatEntry(role = "assistant", content = reply, mode = modeLabel)
+                            streamJob = scope.launch {
+                                try {
+                                    workspaceError = null
+                                    isStreaming = true
+                                    streamingText = ""
+                                    streamingStatus = "Thinking..."
+                                    val modelId = selectedModel?.id
+                                    val providerId = selectedModel?.provider
+                                    val convId = activeConversationId ?: run {
+                                        val created = localConvStore.createConversation(cleanText.take(40), modelId.orEmpty())
+                                        activeConversationId = created.id
+                                        refreshConversations()
+                                        created.id
+                                    }
+                                    chatMessages = chatMessages + AgentChatEntry(role = "user", content = cleanText)
                                     if (convId.startsWith("local_")) {
                                         localConvStore.saveMessages(convId, chatMessages, modelId)
                                         refreshConversations()
                                     }
-                                }.onFailure { err ->
-                                    workspaceError = err.message ?: "Failed to get response."
+                                    val geminiKey = keyStorage.readApiKeyForTest(AiProvider.GEMINI)
+                                    api.streamChat(
+                                        serverUrl = activeServerUrl,
+                                        message = cleanText,
+                                        geminiApiKey = geminiKey,
+                                        provider = providerId,
+                                        model = modelId,
+                                        onStatus = { st -> streamingStatus = st },
+                                        onDelta = { delta -> streamingText += delta }
+                                    ).onSuccess { reply ->
+                                        val modeLabel = providerId ?: "demo"
+                                        chatMessages = chatMessages + AgentChatEntry(role = "assistant", content = reply, mode = modeLabel)
+                                        if (convId.startsWith("local_")) {
+                                            localConvStore.saveMessages(convId, chatMessages, modelId)
+                                            refreshConversations()
+                                        }
+                                    }.onFailure { err ->
+                                        if (err !is kotlinx.coroutines.CancellationException) {
+                                            workspaceError = err.message ?: "Failed to get response."
+                                        }
+                                    }
+                                } finally {
+                                    streamingText = ""
+                                    streamingStatus = null
+                                    isStreaming = false
+                                    streamJob = null
                                 }
-                                streamingText = ""
-                                streamingStatus = null
-                                isStreaming = false
+                            }
+                        },
+                        onStopStreaming = {
+                            streamJob?.cancel()
+                            streamJob = null
+                            streamingText = ""
+                            streamingStatus = null
+                            isStreaming = false
+                        },
+                        onRegenerateLast = {
+                            if (isStreaming) return@ChatWorkspaceScreen
+                            val lastUserIdx = chatMessages.indexOfLast { it.role == "user" }
+                            if (lastUserIdx >= 0) {
+                                val prompt = chatMessages[lastUserIdx].content
+                                chatMessages = chatMessages.take(lastUserIdx)
+                                streamJob = scope.launch {
+                                    try {
+                                        workspaceError = null
+                                        isStreaming = true
+                                        streamingText = ""
+                                        streamingStatus = "Regenerating..."
+                                        val modelId = selectedModel?.id
+                                        val providerId = selectedModel?.provider
+                                        val convId = activeConversationId
+                                        chatMessages = chatMessages + AgentChatEntry(role = "user", content = prompt)
+                                        val geminiKey = keyStorage.readApiKeyForTest(AiProvider.GEMINI)
+                                        api.streamChat(
+                                            serverUrl = activeServerUrl,
+                                            message = prompt,
+                                            geminiApiKey = geminiKey,
+                                            provider = providerId,
+                                            model = modelId,
+                                            onStatus = { st -> streamingStatus = st },
+                                            onDelta = { delta -> streamingText += delta }
+                                        ).onSuccess { reply ->
+                                            val modeLabel = providerId ?: "demo"
+                                            chatMessages = chatMessages + AgentChatEntry(role = "assistant", content = reply, mode = modeLabel)
+                                            if (convId != null && convId.startsWith("local_")) {
+                                                localConvStore.saveMessages(convId, chatMessages, modelId)
+                                                refreshConversations()
+                                            }
+                                        }.onFailure { err ->
+                                            if (err !is kotlinx.coroutines.CancellationException) {
+                                                workspaceError = err.message ?: "Failed to regenerate."
+                                            }
+                                        }
+                                    } finally {
+                                        streamingText = ""
+                                        streamingStatus = null
+                                        isStreaming = false
+                                        streamJob = null
+                                    }
+                                }
                             }
                         },
                         onCreateGoal = { goal ->
