@@ -355,7 +355,8 @@ class JarvisApiClient(
         fileContent: String? = null,
         onStatus: (String) -> Unit = {},
         onDelta: (String) -> Unit = {},
-        onModeResolved: (String) -> Unit = {}
+        onModeResolved: (String) -> Unit = {},
+        onDeviceAction: (commandId: String, type: String, payload: JSONObject) -> Unit = { _, _, _ -> }
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val base = normalizeHttpsUrl(serverUrl)
@@ -395,6 +396,15 @@ class JarvisApiClient(
                                 when (ev?.optString("type")) {
                                     "status" -> onStatus(ev.optString("message", ""))
                                     "error" -> streamError = ev.optString("message", "Unknown backend error.")
+                                    "device_action" -> {
+                                        val act = ev.optJSONObject("action")
+                                        val actType = act?.optString("type", "").orEmpty()
+                                        if (act != null && actType.isNotBlank()) {
+                                            val cmdId = act.optString("command_id", "")
+                                            val actPayload = act.optJSONObject("payload") ?: JSONObject()
+                                            onDeviceAction(cmdId, actType, actPayload)
+                                        }
+                                    }
                                     "token" -> {
                                         val delta = ev.optString("delta", "")
                                         if (delta.isNotEmpty()) {

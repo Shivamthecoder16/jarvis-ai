@@ -505,6 +505,7 @@ fun JarvisCompanionApp() {
 
                                     val geminiKey = keyStorage.readApiKeyForTest(AiProvider.GEMINI)
                                     var resolvedMode = providerId ?: "demo"
+                                    val localExecNotes = mutableListOf<String>()
                                     api.streamChat(
                                         serverUrl = activeServerUrl,
                                         message = cleanText,
@@ -513,9 +514,24 @@ fun JarvisCompanionApp() {
                                         model = modelId,
                                         onStatus = { st -> streamingStatus = st },
                                         onDelta = { delta -> streamingText += delta },
-                                        onModeResolved = { m -> resolvedMode = m }
+                                        onModeResolved = { m -> resolvedMode = m },
+                                        onDeviceAction = { cmdId, actType, actPayload ->
+                                            val execRes = deviceExecutor.execute(cmdId, actType, actPayload)
+                                            val ok = execRes.optBoolean("ok", false)
+                                            val msg = if (ok) {
+                                                execRes.optString("message", "Done on this device.")
+                                            } else {
+                                                execRes.optString("error").ifBlank { execRes.optString("message", "Could not run on this device.") }
+                                            }
+                                            if (msg.isNotBlank()) localExecNotes.add(msg)
+                                        }
                                     ).onSuccess { reply ->
-                                        chatMessages = chatMessages + AgentChatEntry(role = "assistant", content = reply, mode = resolvedMode)
+                                        val finalReply = if (localExecNotes.isNotEmpty()) {
+                                            localExecNotes.joinToString("\n")
+                                        } else {
+                                            reply
+                                        }
+                                        chatMessages = chatMessages + AgentChatEntry(role = "assistant", content = finalReply, mode = resolvedMode)
                                         if (convId.startsWith("local_")) {
                                             localConvStore.saveMessages(convId, chatMessages, modelId)
                                             refreshConversations()

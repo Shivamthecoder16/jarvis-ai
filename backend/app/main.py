@@ -624,6 +624,25 @@ def create_app(app_settings: Settings | None = None, db_path: str | None = None)
             plan = result.get("plan") or []
             if plan:
                 yield f"data: {_json.dumps({'type': 'plan', 'steps': plan})}\n\n"
+            # Forward any local Android actions so the open app executes them directly without pairing
+            seen_actions: set[str] = set()
+            def _collect_local_actions(obj: Any) -> list[dict[str, Any]]:
+                found: list[dict[str, Any]] = []
+                if isinstance(obj, dict):
+                    la = obj.get("local_action")
+                    if isinstance(la, dict) and la.get("type"):
+                        cid = str(la.get("command_id") or "")
+                        if cid not in seen_actions:
+                            seen_actions.add(cid)
+                            found.append(la)
+                    for v in obj.values():
+                        found.extend(_collect_local_actions(v))
+                elif isinstance(obj, list):
+                    for item in obj:
+                        found.extend(_collect_local_actions(item))
+                return found
+            for la in _collect_local_actions(result):
+                yield f"data: {_json.dumps({'type': 'device_action', 'action': la})}\n\n"
             msg_obj = result.get("message") or {}
             reply = str(msg_obj.get("content") or result.get("reply") or "").strip()
             if reply:

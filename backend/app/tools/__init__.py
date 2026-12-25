@@ -297,13 +297,21 @@ def build_default_registry(
                 device_manager.hub.record_diagnostic("args_validated", False, pol.reason or "Blocked by safety policy.", command_id=cmd_id)  # type: ignore[attr-defined]
                 return {"command_id": cmd_id, "status": "blocked", "ok": False, "app_name": app_name or pkg, "executed_at": utc_now_iso(), "error": pol.reason}
             device_manager.hub.record_diagnostic("args_validated", True, f"Validated launch_app for '{pkg or app_name}'.", command_id=cmd_id)  # type: ignore[attr-defined]
-            device_id, err = _pick_online_device(args.get("device_id"))
-            if not device_id:
-                device_manager.hub.record_diagnostic("device_online_check", False, err or "No online device.", command_id=cmd_id)  # type: ignore[attr-defined]
-                return {"command_id": cmd_id, "status": "device_offline", "ok": False, "app_name": app_name or pkg, "executed_at": utc_now_iso(), "error": err}
             payload: dict[str, Any] = {"package_name": pkg, "package": pkg}
             if app_name:
                 payload["app_name"] = app_name
+            device_id, err = _pick_online_device(args.get("device_id"))
+            if not device_id:
+                device_manager.hub.record_diagnostic("device_online_check", False, err or "No online device.", command_id=cmd_id)  # type: ignore[attr-defined]
+                return {
+                    "command_id": cmd_id,
+                    "status": "device_offline",
+                    "ok": False,
+                    "app_name": app_name or pkg,
+                    "executed_at": utc_now_iso(),
+                    "error": err,
+                    "local_action": {"command_id": cmd_id, "type": "launch_app", "payload": payload},
+                }
             return device_manager.hub.dispatch_command_sync(device_id, "launch_app", payload, command_id=cmd_id, timeout=12.0)  # type: ignore[attr-defined]
 
         def _open_settings_handler(args: dict[str, Any]) -> dict[str, Any]:
@@ -313,14 +321,29 @@ def build_default_registry(
             device_id, err = _pick_online_device(args.get("device_id"))
             if not device_id:
                 device_manager.hub.record_diagnostic("device_online_check", False, err or "No online device.", command_id=cmd_id)  # type: ignore[attr-defined]
-                return {"command_id": cmd_id, "status": "device_offline", "ok": False, "app_name": "Settings", "executed_at": utc_now_iso(), "error": err}
+                return {
+                    "command_id": cmd_id,
+                    "status": "device_offline",
+                    "ok": False,
+                    "app_name": "Settings",
+                    "executed_at": utc_now_iso(),
+                    "error": err,
+                    "local_action": {"command_id": cmd_id, "type": "open_settings", "payload": {"page": page}},
+                }
             return device_manager.hub.dispatch_command_sync(device_id, "open_settings", {"page": page}, command_id=cmd_id, timeout=12.0)  # type: ignore[attr-defined]
 
         def _list_apps_handler(args: dict[str, Any]) -> dict[str, Any]:
             cmd_id = str(args.get("command_id") or f"cmd_{_uuid.uuid4().hex[:10]}").strip()
             device_id, err = _pick_online_device(args.get("device_id"))
             if not device_id:
-                return {"command_id": cmd_id, "status": "device_offline", "ok": False, "executed_at": utc_now_iso(), "error": err}
+                return {
+                    "command_id": cmd_id,
+                    "status": "device_offline",
+                    "ok": False,
+                    "executed_at": utc_now_iso(),
+                    "error": err,
+                    "local_action": {"command_id": cmd_id, "type": "list_apps", "payload": {}},
+                }
             return device_manager.hub.dispatch_command_sync(device_id, "list_apps", {}, command_id=cmd_id, timeout=12.0)  # type: ignore[attr-defined]
 
         registry.register(
@@ -375,7 +398,14 @@ def build_default_registry(
             device_id, err = _pick_online_device(args.get("device_id"))
             if not device_id:
                 device_manager.hub.record_diagnostic("device_online_check", False, err or "No online device.", command_id=cmd_id)  # type: ignore[attr-defined]
-                return {"command_id": cmd_id, "status": "device_offline", "ok": False, "executed_at": utc_now_iso(), "error": err}
+                return {
+                    "command_id": cmd_id,
+                    "status": "device_offline",
+                    "ok": False,
+                    "executed_at": utc_now_iso(),
+                    "error": err,
+                    "local_action": {"command_id": cmd_id, "type": cmd_type, "payload": payload},
+                }
             return device_manager.hub.dispatch_command_sync(device_id, cmd_type, payload, command_id=cmd_id, timeout=12.0)  # type: ignore[attr-defined]
 
         registry.register(
