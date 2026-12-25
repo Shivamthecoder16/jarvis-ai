@@ -540,7 +540,7 @@ class Database:
     def list_messages(self, limit: int = 100) -> list[dict[str, Any]]:
         with self.connect() as conn:
             rows = conn.execute(
-                "SELECT * FROM (SELECT * FROM messages ORDER BY id DESC LIMIT ?) ORDER BY id ASC",
+                "SELECT * FROM (SELECT * FROM messages ORDER BY id DESC LIMIT ?) AS recent_messages ORDER BY id ASC",
                 (limit,),
             ).fetchall()
         return [

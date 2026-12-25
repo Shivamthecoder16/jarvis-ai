@@ -76,9 +76,10 @@ class _PgRow(dict):
 
 
 class _PgCursorWrapper:
-    def __init__(self, cursor: Any) -> None:
+    def __init__(self, cursor: Any, lastrowid: Any = None) -> None:
         self._cur = cursor
         self._cols: list[str] = [d.name for d in (cursor.description or [])]
+        self.lastrowid = lastrowid
 
     @property
     def rowcount(self) -> int:
@@ -111,12 +112,23 @@ class PgConnectionWrapper:
             cur.execute("SELECT 1 WHERE FALSE")
             return _PgCursorWrapper(cur)
         pg_sql = translate_sql_to_pg(clean)
+        needs_lastrowid = (
+            re.match(r"^\s*INSERT\s+INTO\s+messages\b", pg_sql, flags=re.IGNORECASE) is not None
+            and "RETURNING" not in pg_sql.upper()
+        )
+        if needs_lastrowid:
+            pg_sql = pg_sql.rstrip().rstrip(";") + " RETURNING id"
         cur = self._conn.cursor()
         if params:
             cur.execute(pg_sql, tuple(params))
         else:
             cur.execute(pg_sql)
-        return _PgCursorWrapper(cur)
+        lastrowid = None
+        if needs_lastrowid:
+            row = cur.fetchone()
+            if row is not None:
+                lastrowid = row[0]
+        return _PgCursorWrapper(cur, lastrowid=lastrowid)
 
     def executescript(self, script: str) -> None:
         # Execute statements individually so IF NOT EXISTS DDL runs cleanly.

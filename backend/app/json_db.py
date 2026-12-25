@@ -227,7 +227,7 @@ class JsonConnection:
 
     def _handle_select(self, s: str, params: list[Any]) -> _Cursor:
         # Handle nested messages query: SELECT * FROM (SELECT * FROM messages ORDER BY id DESC LIMIT ?) ORDER BY id ASC
-        nested = re.match(r"SELECT \* FROM \(SELECT \* FROM (\w+) ORDER BY (\w+) DESC LIMIT \?\) ORDER BY (\w+) ASC", s, re.IGNORECASE)
+        nested = re.match(r"SELECT \* FROM \(SELECT \* FROM (\w+) ORDER BY (\w+) DESC LIMIT \?\)(?:\s+AS\s+\w+)? ORDER BY (\w+) ASC", s, re.IGNORECASE)
         if nested:
             table, col1, col2 = nested.group(1), nested.group(2), nested.group(3)
             limit = int(params[0])

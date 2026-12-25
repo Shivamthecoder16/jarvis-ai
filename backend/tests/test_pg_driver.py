@@ -52,6 +52,31 @@ class TestPgDriver(unittest.TestCase):
         self.assertTrue(seen[0].startswith("CREATE TABLE IF NOT EXISTS users"))
         self.assertTrue(seen[1].startswith("CREATE INDEX idx_u"))
 
+    def test_insert_messages_populates_lastrowid(self) -> None:
+        from app.pg_driver import PgConnectionWrapper
+        executed = []
+
+        class _FakeCur:
+            description = []
+            rowcount = 1
+            def execute(self, sql, params=()):
+                executed.append((sql, params))
+            def fetchone(self):
+                return (42,)
+
+        class _FakeConn:
+            def cursor(self):
+                return _FakeCur()
+
+        wrapper = PgConnectionWrapper.__new__(PgConnectionWrapper)
+        wrapper._conn = _FakeConn()
+        cur = wrapper.execute(
+            "INSERT INTO messages (role, content, mode, metadata_json, created_at) VALUES (?, ?, ?, ?, ?)",
+            ("user", "hi", "gemini", "{}", "2026-12-25T00:00:00Z"),
+        )
+        self.assertEqual(cur.lastrowid, 42)
+        self.assertTrue(executed[0][0].endswith("RETURNING id"))
+
 
 if __name__ == "__main__":
     unittest.main()
