@@ -40,6 +40,18 @@ class TestPgDriver(unittest.TestCase):
         self.assertEqual(row["id"], "u1")
         self.assertEqual(row[1], "a@b.com")
 
+    def test_executescript_runs_comment_prefixed_statements(self) -> None:
+        from app.pg_driver import PgConnectionWrapper
+        seen = []
+        wrapper = PgConnectionWrapper.__new__(PgConnectionWrapper)
+        wrapper.execute = lambda sql, params=(): seen.append(sql)  # type: ignore[method-assign]
+        wrapper.executescript(
+            "-- comment only;\n-- Multi-User Tables\nCREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY);\n-- Index\nCREATE INDEX idx_u ON users(id);"
+        )
+        self.assertEqual(len(seen), 2)
+        self.assertTrue(seen[0].startswith("CREATE TABLE IF NOT EXISTS users"))
+        self.assertTrue(seen[1].startswith("CREATE INDEX idx_u"))
+
 
 if __name__ == "__main__":
     unittest.main()

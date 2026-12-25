@@ -119,13 +119,11 @@ class PgConnectionWrapper:
         return _PgCursorWrapper(cur)
 
     def executescript(self, script: str) -> None:
-        # Execute statements individually so IF NOT EXISTS DDL runs cleanly
+        # Execute statements individually so IF NOT EXISTS DDL runs cleanly.
+        # Strip comment lines BEFORE checking emptiness so comment-prefixed CREATE TABLE
+        # statements (like `-- Multi-User ...\nCREATE TABLE IF NOT EXISTS users ...`) are executed.
         for stmt in script.split(";"):
-            clean = stmt.strip()
-            if not clean or clean.startswith("--"):
-                continue
-            # Drop leading comment lines within the statement chunk
-            lines = [ln for ln in clean.splitlines() if not ln.strip().startswith("--")]
+            lines = [ln for ln in stmt.splitlines() if not ln.strip().startswith("--")]
             body = "\n".join(lines).strip()
             if not body:
                 continue
