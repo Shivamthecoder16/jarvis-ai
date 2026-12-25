@@ -103,9 +103,39 @@ def create_app(app_settings: Settings | None = None, db_path: str | None = None)
     def get_daily_quota(request: Request) -> dict[str, Any]:
         return daily_quota.status(client_ip_from_request(request))
 
+    @app.get("/api/ping")
+    def ping() -> dict[str, Any]:
+        return {"status": "ok", "pong": True}
+
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok", "service": "jarvis-ai"}
+
+    from app.agent.screen_loop import ScreenLoopPlanner
+    screen_planner = ScreenLoopPlanner(cfg)
+    app.state.screen_planner = screen_planner
+
+    @app.post("/api/agent/step")
+    def agent_screen_step(
+        payload: dict[str, Any],
+        x_gemini_api_key: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        import os
+        allow_byok = os.environ.get("JARVIS_ALLOW_BYOK_HEADER", "true").lower() == "true"
+        api_key_override = x_gemini_api_key.strip() if (allow_byok and x_gemini_api_key) else None
+        mem_ctx = memory.build_context_snippet()
+        return screen_planner.plan_next_step(
+            goal=str(payload.get("goal", "")),
+            current_package=str(payload.get("current_package", "")),
+            ui_elements=payload.get("ui_elements") if isinstance(payload.get("ui_elements"), list) else [],
+            history=payload.get("history") if isinstance(payload.get("history"), list) else [],
+            step_index=int(payload.get("step_index", 0) or 0),
+            max_steps=min(max(int(payload.get("max_steps", 8) or 8), 1), 15),
+            memory_context=str(payload.get("memory_context", "") or mem_ctx),
+            api_key_override=api_key_override,
+            provider_override=payload.get("provider"),
+            model_override=payload.get("model"),
+        )
 
     @app.get("/api/status")
     def status() -> dict[str, Any]:

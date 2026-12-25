@@ -26,7 +26,7 @@ DEFAULT_DAILY_FREE_LIMIT = int(os.environ.get("JARVIS_DAILY_FREE_LIMIT", "25") o
 
 
 def classify_bucket(path: str) -> str | None:
-    if path in ("/api/health", "/health", "/", "/api/quota") or not path.startswith("/api/"):
+    if path in ("/api/health", "/api/ping", "/health", "/", "/api/quota") or not path.startswith("/api/"):
         return None
     if path.startswith(("/api/chat", "/api/vision/", "/api/media/")):
         return "chat"

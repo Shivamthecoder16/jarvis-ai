@@ -20,3 +20,8 @@ services:
         value: "true"
       - key: JARVIS_DB_PATH
         value: /tmp/jarvis.db
+      # Optional: Set DATABASE_URL to a persistent PostgreSQL URI (Neon, Supabase, or Render Postgres)
+      # so accounts, chats, and memories survive restarts/redeploys.
+      # - key: DATABASE_URL
+      #   sync: false
+

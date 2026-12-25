@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
@@ -86,6 +87,7 @@ import com.jarvis.companion.ui.screens.ApiKeyManagerScreen
 import com.jarvis.companion.ui.screens.ChatWorkspaceScreen
 import com.jarvis.companion.ui.screens.DashboardScreen
 import com.jarvis.companion.ui.screens.DeviceInfoScreen
+import com.jarvis.companion.ui.screens.MemoriesScreen
 import com.jarvis.companion.ui.screens.PairDeviceScreen
 import com.jarvis.companion.ui.screens.ProjectsScreen
 import com.jarvis.companion.ui.screens.SettingsScreen
@@ -98,7 +100,7 @@ import com.jarvis.companion.ui.theme.JarvisViolet
 import kotlinx.coroutines.launch
 
 private enum class SubRoute {
-    WORKSPACE, PROJECTS, DEVICES, DEVICE_INFO, DIAGNOSTICS, API_KEYS, ACCOUNT, SETTINGS, PAIR
+    WORKSPACE, PROJECTS, MEMORIES, DEVICES, DEVICE_INFO, DIAGNOSTICS, API_KEYS, ACCOUNT, SETTINGS, PAIR
 }
 
 @Composable
@@ -110,7 +112,9 @@ fun JarvisCompanionApp() {
     val api = remember { JarvisApiClient() }
     val localConvStore = remember { com.jarvis.companion.data.LocalConversationStore(context) }
     val localProjectStore = remember { com.jarvis.companion.data.LocalProjectStore(context) }
+    val localMemoryStore = remember { com.jarvis.companion.data.LocalMemoryStore(context) }
     var projects by remember { mutableStateOf(localProjectStore.listProjects()) }
+    var memories by remember { mutableStateOf(localMemoryStore.listMemories()) }
 
     var credentials by remember { mutableStateOf<PairedCredentials?>(storage.loadCredentials()) }
     var deviceInfo by remember { mutableStateOf<DeviceInfo?>(null) }
@@ -200,8 +204,15 @@ fun JarvisCompanionApp() {
         )
     }
     val telemetry by wsManager.telemetry.collectAsState()
+    val screenRunner = remember {
+        com.jarvis.companion.agent.ScreenAgentRunner(context, api, deviceExecutor)
+    }
+    var pendingAgentConfirm by remember {
+        mutableStateOf<Triple<String, String, kotlinx.coroutines.CompletableDeferred<Boolean>>?>(null)
+    }
 
     LaunchedEffect(activeServerUrl, credentials, accountToken) {
+        scope.launch { api.pingServer(activeServerUrl) }
         refreshModels()
         refreshMessagesAndGoals()
         refreshConversations("")
@@ -392,6 +403,11 @@ fun JarvisCompanionApp() {
                     subRoute = SubRoute.PROJECTS
                     closeIfPhone()
                 }
+                SidebarNavRow(Icons.Rounded.Psychology, "Memories", subRoute == SubRoute.MEMORIES) {
+                    memories = localMemoryStore.listMemories()
+                    subRoute = SubRoute.MEMORIES
+                    closeIfPhone()
+                }
                 SidebarNavRow(Icons.Rounded.Key, "API Keys", subRoute == SubRoute.API_KEYS) {
                     subRoute = SubRoute.API_KEYS
                     closeIfPhone()
@@ -518,6 +534,9 @@ fun JarvisCompanionApp() {
                             }
                         },
                         onStopStreaming = {
+                            com.jarvis.companion.agent.JarvisAccessibilityService.emergencyStop()
+                            pendingAgentConfirm?.third?.complete(false)
+                            pendingAgentConfirm = null
                             streamJob?.cancel()
                             streamJob = null
                             streamingText = ""
@@ -593,9 +612,68 @@ fun JarvisCompanionApp() {
                                     return@launch
                                 }
                                 isStreaming = true
-                                api.createGoal(activeServerUrl, goal).onFailure { workspaceError = it.message }
-                                api.fetchGoals(activeServerUrl).onSuccess { agentGoals = it }
-                                isStreaming = false
+                                streamingStatus = "Starting screen agent..."
+                                val loopId = "loop_${System.currentTimeMillis()}"
+                                agentGoals = listOf(
+                                    AgentGoalEntry(
+                                        id = loopId,
+                                        goal = goal,
+                                        status = "running",
+                                        summary = "Observing screen..."
+                                    )
+                                ) + agentGoals
+                                streamJob = scope.launch {
+                                    try {
+                                        val geminiKey = keyStorage.readApiKeyForTest(AiProvider.GEMINI)
+                                        val loopRes = screenRunner.runGoal(
+                                            serverUrl = activeServerUrl,
+                                            goal = goal,
+                                            maxSteps = 8,
+                                            memoryContext = localMemoryStore.buildContextSnippet(),
+                                            apiKeyOverride = geminiKey,
+                                            provider = selectedModel?.provider,
+                                            model = selectedModel?.id,
+                                            onStep = { update ->
+                                                streamingStatus = "Step ${update.stepNumber} · ${update.phase}: ${update.detail}"
+                                                agentGoals = agentGoals.map { entry ->
+                                                    if (entry.id == loopId) {
+                                                        entry.copy(
+                                                            status = when (update.phase.lowercase()) {
+                                                                "done" -> "completed"
+                                                                "failed", "stopped" -> "failed"
+                                                                else -> "running"
+                                                            },
+                                                            summary = "${update.phase}: ${update.detail}"
+                                                        )
+                                                    } else entry
+                                                }
+                                            },
+                                            requestConfirm = { prompt, reason ->
+                                                val deferred = kotlinx.coroutines.CompletableDeferred<Boolean>()
+                                                pendingAgentConfirm = Triple(prompt, reason, deferred)
+                                                try {
+                                                    deferred.await()
+                                                } finally {
+                                                    pendingAgentConfirm = null
+                                                }
+                                            }
+                                        )
+                                        agentGoals = agentGoals.map { entry ->
+                                            if (entry.id == loopId) {
+                                                entry.copy(
+                                                    status = if (loopRes.completed) "completed" else "failed",
+                                                    summary = loopRes.summary
+                                                )
+                                            } else entry
+                                        }
+                                    } finally {
+                                        pendingAgentConfirm?.third?.complete(false)
+                                        pendingAgentConfirm = null
+                                        streamingStatus = null
+                                        isStreaming = false
+                                        streamJob = null
+                                    }
+                                }
                             }
                         },
                         onStepGoal = { goalId ->
@@ -717,6 +795,24 @@ fun JarvisCompanionApp() {
                                 workspaceError = null
                                 appMode = AppMode.CHAT
                                 subRoute = SubRoute.WORKSPACE
+                            }
+                        )
+                    }
+
+                    SubRoute.MEMORIES -> SubPageScaffold("Memories", { subRoute = SubRoute.WORKSPACE }) {
+                        MemoriesScreen(
+                            memories = memories,
+                            onAdd = { content, category ->
+                                localMemoryStore.addMemory(content, category)
+                                memories = localMemoryStore.listMemories()
+                            },
+                            onUpdate = { id, content, category ->
+                                localMemoryStore.updateMemory(id, content, category)
+                                memories = localMemoryStore.listMemories()
+                            },
+                            onDelete = { id ->
+                                localMemoryStore.deleteMemory(id)
+                                memories = localMemoryStore.listMemories()
                             }
                         )
                     }
@@ -947,6 +1043,44 @@ fun JarvisCompanionApp() {
                 },
                 dismissButton = {
                     TextButton(onClick = { renamingConv = null }) { Text("Cancel") }
+                }
+            )
+        }
+        val confirmReq = pendingAgentConfirm
+        if (confirmReq != null) {
+            AlertDialog(
+                onDismissRequest = {
+                    confirmReq.third.complete(false)
+                    pendingAgentConfirm = null
+                },
+                title = { Text("Permission needed") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(confirmReq.first, fontWeight = FontWeight.Medium)
+                        if (confirmReq.second.isNotBlank()) {
+                            Text(
+                                confirmReq.second,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            confirmReq.third.complete(true)
+                            pendingAgentConfirm = null
+                        }
+                    ) { Text("Allow") }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            confirmReq.third.complete(false)
+                            pendingAgentConfirm = null
+                        }
+                    ) { Text("Cancel") }
                 }
             )
         }

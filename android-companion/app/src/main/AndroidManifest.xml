@@ -4,6 +4,7 @@
     <!-- Network access for WebSocket & API calls -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!-- Android 11-14 package visibility: required so PackageManager can discover & launch installed apps -->
     <queries>
@@ -53,6 +54,18 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/jarvis_accessibility_service" />
+        </service>
+
+        <!-- Quick Settings Tile for one-tap launch -->
+        <service
+            android:name=".quick.JarvisTileService"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="JARVIS"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
         </service>
     </application>
 

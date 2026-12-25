@@ -629,4 +629,55 @@ class JarvisApiClient(
             }
         }
     }
+
+    suspend fun pingServer(serverUrl: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = normalizeHttpsUrl(serverUrl)
+            val req = Request.Builder().url("$base/api/ping").get().build()
+            client.newCall(req).execute().use { it.isSuccessful }
+        }.getOrDefault(false)
+    }
+
+    suspend fun planScreenStep(
+        serverUrl: String,
+        goal: String,
+        currentPackage: String,
+        uiElements: org.json.JSONArray,
+        history: org.json.JSONArray,
+        stepIndex: Int,
+        maxSteps: Int = 8,
+        memoryContext: String = "",
+        apiKeyOverride: String? = null,
+        provider: String? = null,
+        model: String? = null
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = normalizeHttpsUrl(serverUrl)
+            val payload = JSONObject()
+                .put("goal", goal)
+                .put("current_package", currentPackage)
+                .put("ui_elements", uiElements)
+                .put("history", history)
+                .put("step_index", stepIndex)
+                .put("max_steps", maxSteps)
+            if (memoryContext.isNotBlank()) payload.put("memory_context", memoryContext)
+            if (!provider.isNullOrBlank()) payload.put("provider", provider)
+            if (!model.isNullOrBlank()) payload.put("model", model)
+            val reqBuilder = Request.Builder()
+                .url("$base/api/agent/step")
+                .post(payload.toString().toRequestBody(jsonMedia))
+            if (!apiKeyOverride.isNullOrBlank()) {
+                reqBuilder.header("X-Gemini-API-Key", apiKeyOverride.trim())
+            }
+            client.newCall(reqBuilder.build()).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    val detail = runCatching { JSONObject(body).optString("detail") }.getOrDefault("")
+                    throw IllegalStateException(detail.ifBlank { "Screen planner error (HTTP ${resp.code})" })
+                }
+                JSONObject(body)
+            }
+        }
+    }
 }
+

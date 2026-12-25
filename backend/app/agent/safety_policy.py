@@ -103,3 +103,9 @@ class SafetyPolicy:
                     reason=f"Blocked sensitive Android package '{pkg}' (banking/payment/security).",
                 )
         return PolicyDecision(allowed=True)
+
+    def is_blocked_package(self, package_name: str | None) -> bool:
+        pkg = str(package_name or "").strip().lower()
+        if not pkg:
+            return False
+        return any(pkg.startswith(prefix) for prefix in BLOCKED_ANDROID_PACKAGES)
