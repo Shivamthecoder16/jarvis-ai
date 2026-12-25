@@ -92,23 +92,3 @@ jobs:
             gh release create "$TAG" "$APK_OUT" --title "JARVIS Companion (Latest Build)" --notes "Latest verified debug APK built from commit ${GITHUB_SHA}." --latest
           fi
 
-      - name: Publish APK to Public Releases Repo
-        env:
-          PUBLIC_RELEASES_TOKEN: ${{ secrets.PUBLIC_RELEASES_TOKEN }}
-        working-directory: .
-        run: |
-          if [ -z "$PUBLIC_RELEASES_TOKEN" ]; then
-            echo "::notice::PUBLIC_RELEASES_TOKEN secret not set; skipping upload to jarvis-companion-releases."
-            exit 0
-          fi
-          export GH_TOKEN="$PUBLIC_RELEASES_TOKEN"
-          PUBLIC_REPO="Shivamthecoder16/jarvis-companion-releases"
-          TAG="latest"
-          APK_OUT="jarvis-companion-debug.apk"
-          if gh release view "$TAG" --repo "$PUBLIC_REPO" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK_OUT" --repo "$PUBLIC_REPO" --clobber
-            gh release edit "$TAG" --repo "$PUBLIC_REPO" --title "JARVIS Companion (Latest Build)" --notes "Latest signed APK built from commit ${GITHUB_SHA} (run #${GITHUB_RUN_NUMBER})." --latest
-          else
-            gh release create "$TAG" "$APK_OUT" --repo "$PUBLIC_REPO" --title "JARVIS Companion (Latest Build)" --notes "Latest signed APK built from commit ${GITHUB_SHA} (run #${GITHUB_RUN_NUMBER})." --latest
-          fi
-
