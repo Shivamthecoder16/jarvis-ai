@@ -338,27 +338,48 @@ def utc_now_iso() -> str:
 
 
 class Database:
-    """Thread-safe SQLite database wrapper."""
+    """Thread-safe SQLite database wrapper with optional live PostgreSQL (DATABASE_URL) support."""
 
     def __init__(self, db_path: str) -> None:
+        import os
+        from app.pg_driver import is_postgres_url
+
         self.db_path = db_path
         self._lock = threading.RLock()
-        if db_path != ":memory:":
-            Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+        env_pg_url = os.environ.get("DATABASE_URL", "").strip()
+        self._pg_url: str | None = (
+            env_pg_url if (db_path != ":memory:" and is_postgres_url(env_pg_url)) else None
+        )
         self._memory_conn: Any = None
         self._json_conn: JsonConnection | None = None
-        if not _HAS_SQLITE:
-            json_path = ":memory:" if db_path == ":memory:" else db_path + ".json"
-            self._json_conn = JsonConnection(json_path)
-        elif db_path == ":memory:":
-            self._memory_conn = sqlite3.connect(":memory:", check_same_thread=False)
-            self._memory_conn.row_factory = sqlite3.Row
+        if self._pg_url is not None:
+            pass
+        elif db_path != ":memory:":
+            Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+        if self._pg_url is None:
+            if not _HAS_SQLITE:
+                json_path = ":memory:" if db_path == ":memory:" else db_path + ".json"
+                self._json_conn = JsonConnection(json_path)
+            elif db_path == ":memory:":
+                self._memory_conn = sqlite3.connect(":memory:", check_same_thread=False)
+                self._memory_conn.row_factory = sqlite3.Row
         self.init_schema()
 
     @contextmanager
     def connect(self) -> Iterator[Any]:
         with self._lock:
-            if self._json_conn is not None:
+            if self._pg_url is not None:
+                from app.pg_driver import PgConnectionWrapper
+                conn = PgConnectionWrapper(self._pg_url)
+                try:
+                    yield conn
+                    conn.commit()
+                except Exception:
+                    conn.rollback()
+                    raise
+                finally:
+                    conn.close()
+            elif self._json_conn is not None:
                 try:
                     yield self._json_conn
                     self._json_conn.commit()
@@ -403,9 +424,12 @@ class Database:
                 )
             # Additive migration: ensure users.role column exists (preserving existing rows)
             try:
-                cols = [r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
-                if "role" not in cols:
-                    conn.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'")
+                if self._pg_url is not None:
+                    conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'user'")
+                else:
+                    cols = [r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
+                    if "role" not in cols:
+                        conn.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'")
             except Exception:
                 pass
             # Seed honest default model registry rows if table is empty

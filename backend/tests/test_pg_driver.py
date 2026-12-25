@@ -1,0 +1,45 @@
+"""Unit tests for PostgreSQL (Neon/Supabase) SQL translation and row compatibility."""
+
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+BACKEND_ROOT = Path(__file__).resolve().parents[1]
+if str(BACKEND_ROOT) not in sys.path:
+    sys.path.insert(0, str(BACKEND_ROOT))
+
+from app.pg_driver import _PgRow, is_postgres_url, translate_sql_to_pg
+
+
+class TestPgDriver(unittest.TestCase):
+    def test_is_postgres_url(self) -> None:
+        self.assertTrue(is_postgres_url("postgresql://user:pass@ep-cool.neon.tech/neondb?sslmode=require"))
+        self.assertTrue(is_postgres_url("postgres://user:pass@host/db"))
+        self.assertFalse(is_postgres_url("/tmp/jarvis.db"))
+        self.assertFalse(is_postgres_url(""))
+
+    def test_translate_placeholders_and_literals(self) -> None:
+        sql = "SELECT * FROM users WHERE email = ? AND bio LIKE '%100?%' AND name = 'a?b'"
+        pg = translate_sql_to_pg(sql)
+        self.assertEqual(pg, "SELECT * FROM users WHERE email = %s AND bio LIKE '%%100?%%' AND name = 'a?b'")
+
+    def test_translate_insert_or_ignore(self) -> None:
+        sql = "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)"
+        pg = translate_sql_to_pg(sql)
+        self.assertEqual(pg, "INSERT INTO settings (key, value) VALUES (%s, %s) ON CONFLICT DO NOTHING")
+
+    def test_translate_autoincrement(self) -> None:
+        sql = "CREATE TABLE t (id INTEGER PRIMARY KEY AUTOINCREMENT, x TEXT)"
+        pg = translate_sql_to_pg(sql)
+        self.assertIn("SERIAL PRIMARY KEY", pg)
+
+    def test_pg_row_supports_dict_and_index(self) -> None:
+        row = _PgRow(["id", "email"], ("u1", "a@b.com"))
+        self.assertEqual(row["id"], "u1")
+        self.assertEqual(row[1], "a@b.com")
+
+
+if __name__ == "__main__":
+    unittest.main()
