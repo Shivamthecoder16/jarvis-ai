@@ -148,9 +148,10 @@ fun JarvisCompanionApp() {
     var streamingStatus by remember { mutableStateOf<String?>(null) }
     var isStreaming by remember { mutableStateOf(false) }
     var streamJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    var darkTheme by remember { mutableStateOf(true) }
-    var reduceMotion by remember { mutableStateOf(false) }
-    var autoSpeak by remember { mutableStateOf(false) }
+    val uiPrefs = remember { com.jarvis.companion.data.UiPreferencesStore(context) }
+    var darkTheme by remember { mutableStateOf(uiPrefs.isDarkTheme()) }
+    var reduceMotion by remember { mutableStateOf(uiPrefs.isReduceMotion()) }
+    var autoSpeak by remember { mutableStateOf(uiPrefs.isAutoSpeak()) }
     val ttsHelper = remember { com.jarvis.companion.voice.VoiceTtsHelper(context) }
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose { ttsHelper.shutdown() }
@@ -168,7 +169,9 @@ fun JarvisCompanionApp() {
                 val availableOnly = list.filter { it.available }
                 models = availableOnly
                 if (selectedModel == null || availableOnly.none { it.id == selectedModel?.id && it.provider == selectedModel?.provider }) {
-                    selectedModel = availableOnly.firstOrNull { !it.isSimulated }
+                    val savedId = uiPrefs.getLastModelId()
+                    selectedModel = availableOnly.firstOrNull { it.id == savedId }
+                        ?: availableOnly.firstOrNull { !it.isSimulated }
                         ?: availableOnly.firstOrNull()
                 }
             }
@@ -425,6 +428,7 @@ fun JarvisCompanionApp() {
                     false
                 ) {
                     darkTheme = !darkTheme
+                    uiPrefs.setDarkTheme(darkTheme)
                 }
             }
         }
@@ -453,7 +457,10 @@ fun JarvisCompanionApp() {
                         onToggleSidebar = toggleSidebar,
                         models = models,
                         selectedModel = selectedModel,
-                        onSelectModel = { selectedModel = it },
+                        onSelectModel = {
+                            selectedModel = it
+                            uiPrefs.setLastModelId(it.id)
+                        },
                         messages = chatMessages,
                         streamingText = streamingText,
                         streamingStatus = streamingStatus,
@@ -1123,12 +1130,19 @@ fun JarvisCompanionApp() {
                             onOpenDevices = { subRoute = SubRoute.DEVICES },
                             onOpenDiagnostics = { subRoute = SubRoute.DIAGNOSTICS },
                             darkTheme = darkTheme,
-                            onToggleTheme = { darkTheme = !darkTheme },
+                            onToggleTheme = {
+                                darkTheme = !darkTheme
+                                uiPrefs.setDarkTheme(darkTheme)
+                            },
                             reduceMotion = reduceMotion,
-                            onToggleReduceMotion = { reduceMotion = !reduceMotion },
+                            onToggleReduceMotion = {
+                                reduceMotion = !reduceMotion
+                                uiPrefs.setReduceMotion(reduceMotion)
+                            },
                             autoSpeak = autoSpeak,
                             onToggleAutoSpeak = {
                                 autoSpeak = !autoSpeak
+                                uiPrefs.setAutoSpeak(autoSpeak)
                                 if (!autoSpeak) ttsHelper.stop()
                             }
                         )
