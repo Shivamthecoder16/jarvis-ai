@@ -89,7 +89,12 @@ import com.jarvis.companion.ui.screens.DeviceInfoScreen
 import com.jarvis.companion.ui.screens.PairDeviceScreen
 import com.jarvis.companion.ui.screens.ProjectsScreen
 import com.jarvis.companion.ui.screens.SettingsScreen
+import com.jarvis.companion.ui.components.JarvisLuminousEmblem
+import com.jarvis.companion.ui.components.LiquidGlassBackground
+import com.jarvis.companion.ui.components.LiquidGlassSurface
 import com.jarvis.companion.ui.theme.JarvisCompanionTheme
+import com.jarvis.companion.ui.theme.JarvisCyan
+import com.jarvis.companion.ui.theme.JarvisViolet
 import kotlinx.coroutines.launch
 
 private enum class SubRoute {
@@ -140,6 +145,7 @@ fun JarvisCompanionApp() {
     var isStreaming by remember { mutableStateOf(false) }
     var streamJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var darkTheme by remember { mutableStateOf(true) }
+    var reduceMotion by remember { mutableStateOf(false) }
     var agentGoals by remember { mutableStateOf<List<AgentGoalEntry>>(emptyList()) }
     var workspaceError by remember { mutableStateOf<String?>(null) }
 
@@ -209,10 +215,15 @@ fun JarvisCompanionApp() {
     }
 
     val sidebarContent: @Composable (closeIfPhone: () -> Unit) -> Unit = { closeIfPhone ->
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.fillMaxHeight().width(280.dp)
+        LiquidGlassSurface(
+            cornerRadius = 24.dp,
+            tintAlpha = 0.72f,
+            borderAlpha = 0.26f,
+            accentGlow = JarvisViolet,
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(284.dp)
+                .padding(horizontal = 8.dp, vertical = 10.dp)
         ) {
             Column(
                 modifier = Modifier
@@ -227,12 +238,18 @@ fun JarvisCompanionApp() {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        "JARVIS",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        JarvisLuminousEmblem(size = 22.dp, reduceMotion = reduceMotion)
+                        Text(
+                            "JARVIS",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                     TextButton(
                         onClick = {
                             activeConversationId = null
@@ -399,6 +416,7 @@ fun JarvisCompanionApp() {
     }
 
     JarvisCompanionTheme(darkTheme = darkTheme) {
+        LiquidGlassBackground(darkTheme = darkTheme, reduceMotion = reduceMotion) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isTablet = maxWidth >= 840.dp
 
@@ -427,6 +445,8 @@ fun JarvisCompanionApp() {
                         isStreaming = isStreaming,
                         goals = agentGoals,
                         errorMessage = workspaceError,
+                        userName = accountProfile?.displayName,
+                        reduceMotion = reduceMotion,
                         onSendChat = { text ->
                             if (isStreaming || text.isBlank()) return@ChatWorkspaceScreen
                             val cleanText = text.trim()
@@ -835,7 +855,9 @@ fun JarvisCompanionApp() {
                             onOpenDevices = { subRoute = SubRoute.DEVICES },
                             onOpenDiagnostics = { subRoute = SubRoute.DIAGNOSTICS },
                             darkTheme = darkTheme,
-                            onToggleTheme = { darkTheme = !darkTheme }
+                            onToggleTheme = { darkTheme = !darkTheme },
+                            reduceMotion = reduceMotion,
+                            onToggleReduceMotion = { reduceMotion = !reduceMotion }
                         )
                     }
 
@@ -873,11 +895,12 @@ fun JarvisCompanionApp() {
             } else {
                 ModalNavigationDrawer(
                     drawerState = phoneDrawerState,
+                    scrimColor = Color.Black.copy(alpha = 0.48f),
                     drawerContent = {
                         ModalDrawerSheet(
-                            drawerContainerColor = MaterialTheme.colorScheme.surface,
+                            drawerContainerColor = Color.Transparent,
                             drawerContentColor = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.width(280.dp)
+                            modifier = Modifier.width(300.dp)
                         ) {
                             sidebarContent { scope.launch { phoneDrawerState.close() } }
                         }
@@ -927,6 +950,7 @@ fun JarvisCompanionApp() {
                 }
             )
         }
+        }
     }
 }
 
@@ -971,13 +995,13 @@ private fun SubPageScaffold(
     content: @Composable () -> Unit
 ) {
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.48f))
                     .statusBarsPadding()
                     .padding(horizontal = 8.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically

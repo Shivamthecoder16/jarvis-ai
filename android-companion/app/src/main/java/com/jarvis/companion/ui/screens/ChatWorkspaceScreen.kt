@@ -1,10 +1,13 @@
 package com.jarvis.companion.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,11 +29,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
@@ -42,8 +49,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -58,18 +63,41 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jarvis.companion.data.AppMode
 import com.jarvis.companion.data.ModelCatalogItem
+import com.jarvis.companion.ui.components.JarvisLuminousEmblem
+import com.jarvis.companion.ui.components.LiquidGlassChip
+import com.jarvis.companion.ui.components.LiquidGlassSurface
 import com.jarvis.companion.ui.components.MarkdownMessage
+import com.jarvis.companion.ui.theme.JarvisBlue
+import com.jarvis.companion.ui.theme.JarvisCyan
+import com.jarvis.companion.ui.theme.JarvisEmerald
+import com.jarvis.companion.ui.theme.JarvisMagenta
+import com.jarvis.companion.ui.theme.JarvisPurple
 import com.jarvis.companion.ui.theme.JarvisRose
+import com.jarvis.companion.ui.theme.JarvisViolet
+import java.util.Calendar
 
-@OptIn(ExperimentalMaterial3Api::class)
+private fun timeGreeting(userName: String?): String {
+    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    val base = when {
+        hour < 12 -> "Good morning"
+        hour < 17 -> "Good afternoon"
+        else -> "Good evening"
+    }
+    val clean = userName?.trim()?.substringBefore(' ')?.take(24).orEmpty()
+    return if (clean.isNotEmpty()) "$base, $clean" else base
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ChatWorkspaceScreen(
     mode: AppMode,
@@ -95,7 +123,9 @@ fun ChatWorkspaceScreen(
     screenUseArmed: Boolean = false,
     onStopScreenUse: () -> Unit = {},
     onStopStreaming: () -> Unit = {},
-    onRegenerateLast: () -> Unit = {}
+    onRegenerateLast: () -> Unit = {},
+    userName: String? = null,
+    reduceMotion: Boolean = false
 ) {
     var input by remember { mutableStateOf("") }
     var showModelSheet by remember { mutableStateOf(false) }
@@ -149,11 +179,7 @@ fun ChatWorkspaceScreen(
         }
     }
 
-    Surface(
-        color = MaterialTheme.colorScheme.background,
-        contentColor = MaterialTheme.colorScheme.onBackground,
-        modifier = Modifier.fillMaxSize()
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -161,537 +187,682 @@ fun ChatWorkspaceScreen(
                 .navigationBarsPadding()
                 .imePadding()
         ) {
-        // Minimal Top Bar: Menu + Model Selector (weighted, ellipsis) | Chat / Agent Switch (fixed)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+            // Floating Liquid Glass Top Bar
             Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onToggleSidebar) {
-                    Icon(
-                        Icons.Rounded.Menu,
-                        contentDescription = "Toggle sidebar",
-                        tint = MaterialTheme.colorScheme.onBackground
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color.Transparent,
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { showModelSheet = true }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = selectedModel?.displayName ?: "JARVIS",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        Icon(
-                            Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = "Select model",
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            // Chat / Agent Segmented Switch
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Row(modifier = Modifier.padding(3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AppMode.entries.forEach { entry ->
-                        val active = entry == mode
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (active) MaterialTheme.colorScheme.surface else Color.Transparent,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable { onModeChange(entry) }
-                        ) {
-                            Text(
-                                text = entry.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (screenUseArmed) {
-            Surface(
-                color = JarvisRose.copy(alpha = 0.16f),
-                shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Text(
-                        text = "● Device control armed (opt-in)",
-                        color = JarvisRose,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Button(
-                        onClick = onStopScreenUse,
-                        colors = ButtonDefaults.buttonColors(containerColor = JarvisRose),
-                        shape = RoundedCornerShape(8.dp)
-                    ) { Text("Stop") }
-                }
-            }
-        }
-
-        if (!errorMessage.isNullOrBlank()) {
-            Surface(
-                color = JarvisRose.copy(alpha = 0.12f),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = errorMessage,
-                    color = JarvisRose,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                )
-            }
-        }
-
-        // Main Content Area
-        if (mode == AppMode.CHAT) {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                if (messages.isEmpty() && streamingText.isEmpty()) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(24.dp)
+                    LiquidGlassSurface(
+                        cornerRadius = 14.dp,
+                        tintAlpha = 0.45f,
+                        borderAlpha = 0.22f,
+                        modifier = Modifier.size(40.dp)
                     ) {
-                        Icon(
-                            Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(28.dp)
-                        )
-                        Text(
-                            text = "Hi! How can I help?",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = "Tap an idea below or ask me anything.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(top = 4.dp)
-                        ) {
-                            SuggestionChip(
-                                onClick = { if (!isStreaming) onSendChat("Open YouTube") },
-                                label = { Text("Open YouTube", style = MaterialTheme.typography.labelMedium) }
-                            )
-                            SuggestionChip(
-                                onClick = { if (!isStreaming) onSendChat("What can you do?") },
-                                label = { Text("What can you do?", style = MaterialTheme.typography.labelMedium) }
-                            )
-                            SuggestionChip(
-                                onClick = { if (!isStreaming) onSendChat("Calculate 25 * 4") },
-                                label = { Text("25 × 4", style = MaterialTheme.typography.labelMedium) }
+                        IconButton(onClick = onToggleSidebar, modifier = Modifier.fillMaxSize()) {
+                            Icon(
+                                Icons.Rounded.Menu,
+                                contentDescription = "Open menu",
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
-                } else {
-                    LazyColumn(
-                        state = listState,
+
+                    LiquidGlassSurface(
+                        cornerRadius = 999.dp,
+                        tintAlpha = 0.45f,
+                        borderAlpha = 0.24f,
+                        accentGlow = JarvisCyan,
                         modifier = Modifier
-                            .fillMaxSize()
-                            .widthIn(max = 780.dp)
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                            .weight(1f, fill = false)
+                            .clickable { showModelSheet = true }
                     ) {
-                        itemsIndexed(messages) { idx, msg ->
-                            if (msg.role == "user") {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                    Surface(
-                                        shape = RoundedCornerShape(18.dp),
-                                        color = MaterialTheme.colorScheme.surfaceVariant,
-                                        modifier = Modifier.widthIn(max = 520.dp)
-                                    ) {
-                                        Text(
-                                            text = msg.content,
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                                        )
-                                    }
-                                }
-                            } else {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    MarkdownMessage(content = msg.content)
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Text(
-                                            text = if (msg.mode == "demo") "Demo mode (simulated)" else msg.mode,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        IconButton(
-                                            onClick = { clipboard.setText(AnnotatedString(msg.content)) },
-                                            modifier = Modifier.size(28.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.linearGradient(listOf(JarvisCyan, JarvisViolet))
+                                    )
+                            )
+                            Spacer(modifier = Modifier.size(8.dp))
+                            Text(
+                                text = selectedModel?.displayName ?: "JARVIS",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Icon(
+                                Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = "Choose model",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.size(8.dp))
+
+                // Glass Mode Switch: Chat | Agent
+                LiquidGlassSurface(
+                    cornerRadius = 999.dp,
+                    tintAlpha = 0.50f,
+                    borderAlpha = 0.24f,
+                    accentGlow = if (mode == AppMode.AGENT) JarvisMagenta else JarvisCyan
+                ) {
+                    Row(modifier = Modifier.padding(3.dp)) {
+                        val chatActive = mode == AppMode.CHAT
+                        val activeBrush = Brush.linearGradient(
+                            if (mode == AppMode.CHAT) listOf(JarvisViolet.copy(alpha = 0.72f), JarvisBlue.copy(alpha = 0.65f))
+                            else listOf(JarvisPurple.copy(alpha = 0.78f), JarvisMagenta.copy(alpha = 0.72f))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .then(
+                                    if (chatActive) Modifier.background(activeBrush) else Modifier
+                                )
+                                .clickable { onModeChange(AppMode.CHAT) }
+                                .padding(horizontal = 13.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                "Chat",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (chatActive) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .then(
+                                    if (!chatActive) Modifier.background(activeBrush) else Modifier
+                                )
+                                .clickable { onModeChange(AppMode.AGENT) }
+                                .padding(horizontal = 13.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                "Agent",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (!chatActive) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (screenUseArmed) {
+                LiquidGlassSurface(
+                    cornerRadius = 14.dp,
+                    tintAlpha = 0.65f,
+                    borderAlpha = 0.5f,
+                    accentGlow = JarvisRose,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Active device control armed",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = JarvisRose,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Button(
+                            onClick = onStopScreenUse,
+                            colors = ButtonDefaults.buttonColors(containerColor = JarvisRose),
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier.height(30.dp)
+                        ) {
+                            Text("Stop", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                        }
+                    }
+                }
+            }
+
+            if (!errorMessage.isNullOrBlank()) {
+                LiquidGlassSurface(
+                    cornerRadius = 14.dp,
+                    tintAlpha = 0.68f,
+                    borderAlpha = 0.45f,
+                    accentGlow = JarvisRose,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = errorMessage,
+                        color = JarvisRose,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
+            // Main Content Area
+            if (mode == AppMode.CHAT) {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    if (messages.isEmpty() && streamingText.isEmpty()) {
+                        // Reference-inspired Liquid Glass Home Screen
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier
+                                .widthIn(max = 640.dp)
+                                .padding(horizontal = 24.dp)
+                        ) {
+                            JarvisLuminousEmblem(size = 76.dp, reduceMotion = reduceMotion)
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = timeGreeting(userName),
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "What can I help you with?",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                LiquidGlassChip(
+                                    label = "Research something",
+                                    icon = Icons.Rounded.Public,
+                                    accent = JarvisCyan,
+                                    onClick = { if (!isStreaming) onSendChat("Research the latest breakthroughs in renewable energy") }
+                                )
+                                LiquidGlassChip(
+                                    label = "Write code",
+                                    icon = Icons.Rounded.Code,
+                                    accent = JarvisBlue,
+                                    onClick = { if (!isStreaming) onSendChat("Write a clean Python function to sort a list of dictionaries by key") }
+                                )
+                                LiquidGlassChip(
+                                    label = "Analyze a file",
+                                    icon = Icons.Rounded.Description,
+                                    accent = JarvisViolet,
+                                    onClick = { filePicker.launch(arrayOf("text/*", "application/json")) }
+                                )
+                                LiquidGlassChip(
+                                    label = "Create an image",
+                                    icon = Icons.Rounded.Image,
+                                    accent = JarvisMagenta,
+                                    onClick = { input = "Create an image of " }
+                                )
+                                LiquidGlassChip(
+                                    label = "Control my device",
+                                    icon = Icons.Rounded.Devices,
+                                    accent = JarvisCyan,
+                                    onClick = { if (!isStreaming) onSendChat("Open Settings") }
+                                )
+                                LiquidGlassChip(
+                                    label = "Start Agent Mode",
+                                    icon = Icons.Rounded.AutoAwesome,
+                                    accent = JarvisPurple,
+                                    onClick = { onModeChange(AppMode.AGENT) }
+                                )
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .widthIn(max = 780.dp)
+                                .padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            item { Spacer(modifier = Modifier.height(4.dp)) }
+                            itemsIndexed(messages) { idx, msg ->
+                                if (msg.role == "user") {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                        LiquidGlassSurface(
+                                            cornerRadius = 20.dp,
+                                            tintAlpha = 0.62f,
+                                            borderAlpha = 0.30f,
+                                            accentGlow = JarvisViolet,
+                                            modifier = Modifier.widthIn(max = 520.dp)
                                         ) {
-                                            Icon(
-                                                Icons.Rounded.ContentCopy,
-                                                contentDescription = "Copy response",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(14.dp)
+                                            Text(
+                                                text = msg.content,
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp)
                                             )
                                         }
-                                        if (idx == messages.lastIndex && !isStreaming) {
-                                            IconButton(
-                                                onClick = onRegenerateLast,
-                                                modifier = Modifier.size(28.dp)
+                                    }
+                                } else {
+                                    LiquidGlassSurface(
+                                        cornerRadius = 20.dp,
+                                        tintAlpha = 0.44f,
+                                        borderAlpha = 0.16f,
+                                        accentGlow = JarvisCyan,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp)) {
+                                            MarkdownMessage(content = msg.content)
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                                             ) {
-                                                Icon(
-                                                    Icons.Rounded.Refresh,
-                                                    contentDescription = "Regenerate response",
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.size(14.dp)
+                                                Text(
+                                                    text = when (msg.mode.lowercase()) {
+                                                        "demo" -> "Demo mode (simulated)"
+                                                        "device" -> "Device action"
+                                                        else -> msg.mode
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
+                                                IconButton(
+                                                    onClick = { clipboard.setText(AnnotatedString(msg.content)) },
+                                                    modifier = Modifier.size(28.dp)
+                                                ) {
+                                                    Icon(
+                                                        Icons.Rounded.ContentCopy,
+                                                        contentDescription = "Copy response",
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                }
+                                                if (idx == messages.lastIndex && !isStreaming) {
+                                                    IconButton(
+                                                        onClick = onRegenerateLast,
+                                                        modifier = Modifier.size(28.dp)
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Rounded.Refresh,
+                                                            contentDescription = "Regenerate response",
+                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            modifier = Modifier.size(14.dp)
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
-                        }
-                        if (isStreaming || streamingText.isNotEmpty()) {
-                            item {
-                                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    if (!streamingStatus.isNullOrBlank() && streamingText.isEmpty()) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            if (isStreaming || streamingText.isNotEmpty()) {
+                                item {
+                                    LiquidGlassSurface(
+                                        cornerRadius = 20.dp,
+                                        tintAlpha = 0.44f,
+                                        borderAlpha = 0.22f,
+                                        accentGlow = JarvisCyan,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                                            if (!streamingStatus.isNullOrBlank() && streamingText.isEmpty()) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    CircularProgressIndicator(
+                                                        modifier = Modifier.size(14.dp),
+                                                        strokeWidth = 2.dp,
+                                                        color = JarvisCyan
+                                                    )
+                                                    Text(
+                                                        text = streamingStatus,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                            if (streamingText.isNotEmpty()) {
+                                                MarkdownMessage(content = streamingText)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            item { Spacer(modifier = Modifier.height(8.dp)) }
+                        }
+                    }
+                }
+            } else {
+                // Distinct Liquid Glass Agent Mode Execution Panel
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item {
+                        LiquidGlassSurface(
+                            cornerRadius = 22.dp,
+                            tintAlpha = 0.56f,
+                            borderAlpha = 0.30f,
+                            accentGlow = JarvisMagenta,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = JarvisCyan, modifier = Modifier.size(20.dp))
+                                    Text(
+                                        "Agent Mode",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                Text(
+                                    "Open apps directly on this device or plan multi-step tasks with safety checks and approvals.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                    if (goals.isEmpty()) {
+                        item {
+                            LiquidGlassSurface(
+                                cornerRadius = 18.dp,
+                                tintAlpha = 0.38f,
+                                borderAlpha = 0.16f,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        "No active tasks yet. Try one:",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        LiquidGlassChip(label = "Open Settings", accent = JarvisCyan, onClick = { onCreateGoal("Open Settings") })
+                                        LiquidGlassChip(label = "Open Chrome", accent = JarvisBlue, onClick = { onCreateGoal("Open Chrome") })
+                                        LiquidGlassChip(label = "Open YouTube", accent = JarvisMagenta, onClick = { onCreateGoal("Open YouTube") })
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        items(goals, key = { it.id }) { g ->
+                            val active = g.status == "planned" || g.status == "running" || g.status == "awaiting_approval"
+                            val statusColor = when (g.status) {
+                                "completed" -> JarvisEmerald
+                                "failed", "blocked", "cancelled" -> JarvisRose
+                                else -> JarvisCyan
+                            }
+                            LiquidGlassSurface(
+                                cornerRadius = 20.dp,
+                                tintAlpha = 0.54f,
+                                borderAlpha = 0.26f,
+                                accentGlow = statusColor,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            g.goal,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(statusColor.copy(alpha = 0.16f))
+                                                .border(1.dp, statusColor.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                                                .padding(horizontal = 10.dp, vertical = 3.dp)
+                                        ) {
                                             Text(
-                                                text = streamingStatus,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                text = g.status,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = statusColor
                                             )
                                         }
                                     }
-                                    if (streamingText.isNotEmpty()) {
-                                        MarkdownMessage(content = streamingText)
+                                    if (g.summary.isNotBlank()) {
+                                        Text(
+                                            text = g.summary,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
-                                }
-                            }
-                        }
-                        item { Spacer(modifier = Modifier.height(8.dp)) }
-                    }
-                }
-            }
-        } else {
-            // AGENT MODE
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Agent Mode", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "Plans tasks step by step with approvals and safety checks. Sensitive actions (messages, banking, OTPs, passwords) require approval or are blocked.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-                if (goals.isEmpty()) {
-                    item {
-                        Text(
-                            "No active tasks yet. Describe a goal below — e.g. \"Check current time then calculate 25 * 40\".",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 24.dp)
-                        )
-                    }
-                } else {
-                    items(goals, key = { it.id }) { g ->
-                        val active = g.status == "planned" || g.status == "running" || g.status == "awaiting_approval"
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(g.goal, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                    Text(
-                                        text = g.status,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (g.status == "completed") MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                if (g.summary.isNotBlank()) {
-                                    Text(
-                                        text = g.summary,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                if (active) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        OutlinedButton(
-                                            onClick = { onStepGoal(g.id) },
-                                            enabled = !isStreaming,
-                                            shape = RoundedCornerShape(8.dp)
-                                        ) { Text("Run Next Step") }
-                                        Button(
-                                            onClick = { onStopGoal(g.id) },
-                                            colors = ButtonDefaults.buttonColors(containerColor = JarvisRose),
-                                            shape = RoundedCornerShape(8.dp)
-                                        ) {
-                                            Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.size(4.dp))
-                                            Text("Stop Agent")
+                                    if (active) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedButton(
+                                                onClick = { onStepGoal(g.id) },
+                                                enabled = !isStreaming,
+                                                shape = RoundedCornerShape(10.dp)
+                                            ) { Text("Run Next Step") }
+                                            Button(
+                                                onClick = { onStopGoal(g.id) },
+                                                colors = ButtonDefaults.buttonColors(containerColor = JarvisRose),
+                                                shape = RoundedCornerShape(10.dp)
+                                            ) {
+                                                Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(modifier = Modifier.size(4.dp))
+                                                Text("Stop Agent", color = Color.White)
+                                            }
                                         }
+                                    } else if (g.status == "failed") {
+                                        OutlinedButton(
+                                            onClick = { onReplanGoal(g.id) },
+                                            enabled = !isStreaming,
+                                            shape = RoundedCornerShape(10.dp)
+                                        ) { Text("Replan & Retry") }
                                     }
-                                } else if (g.status == "failed") {
-                                    OutlinedButton(
-                                        onClick = { onReplanGoal(g.id) },
-                                        enabled = !isStreaming,
-                                        shape = RoundedCornerShape(8.dp)
-                                    ) { Text("Replan & Retry") }
                                 }
                             }
                         }
                     }
+                    item { Spacer(modifier = Modifier.height(8.dp)) }
                 }
-                item { Spacer(modifier = Modifier.height(8.dp)) }
             }
-        }
 
-        // Bottom Composer (Gemini/ChatGPT style)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surface,
+            // Floating Liquid Glass Input Composer
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 780.dp)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Row(
+                LiquidGlassSurface(
+                    cornerRadius = 28.dp,
+                    tintAlpha = 0.64f,
+                    borderAlpha = 0.30f,
+                    accentGlow = if (mode == AppMode.AGENT) JarvisMagenta else JarvisViolet,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .widthIn(max = 780.dp)
                 ) {
-                    IconButton(onClick = { filePicker.launch(arrayOf("text/*", "application/json")) }) {
-                        Icon(Icons.Rounded.AttachFile, contentDescription = "Attach file", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    IconButton(onClick = { imagePicker.launch("image/*") }) {
-                        Icon(Icons.Rounded.Image, contentDescription = "Upload image", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    TextField(
-                        value = input,
-                        onValueChange = { input = it },
-                        placeholder = {
-                            Text(if (mode == AppMode.CHAT) "Message JARVIS" else "Give JARVIS a task...")
-                        },
-                        maxLines = 4,
-                        colors = TextFieldDefaults.colors(
-                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            cursorColor = MaterialTheme.colorScheme.primary,
-                            focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(
-                        onClick = {
-                            val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                putExtra(
-                                    android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                                    android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-                                )
-                                putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Speak to JARVIS")
-                            }
-                            runCatching { voiceLauncher.launch(intent) }
-                                .onFailure { onOpenAttachmentNotice("Speech recognition is not available on this device.") }
-                        }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.Mic, contentDescription = "Voice input", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (isStreaming) {
-                        IconButton(
-                            onClick = onStopStreaming,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(JarvisRose)
-                        ) {
-                            Icon(
-                                Icons.Rounded.Stop,
-                                contentDescription = "Stop generating",
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
+                        IconButton(onClick = { filePicker.launch(arrayOf("text/*", "application/json")) }) {
+                            Icon(Icons.Rounded.AttachFile, contentDescription = "Attach file", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                    } else {
+                        IconButton(onClick = { imagePicker.launch("image/*") }) {
+                            Icon(Icons.Rounded.Image, contentDescription = "Upload image", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextField(
+                            value = input,
+                            onValueChange = { input = it },
+                            placeholder = {
+                                Text(if (mode == AppMode.CHAT) "Ask JARVIS anything..." else "Tell JARVIS what to do...")
+                            },
+                            maxLines = 4,
+                            colors = TextFieldDefaults.colors(
+                                focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                cursorColor = JarvisCyan,
+                                focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
                         IconButton(
                             onClick = {
-                                val trimmed = input.trim()
-                                if (trimmed.isNotEmpty()) {
-                                    input = ""
-                                    if (mode == AppMode.CHAT) onSendChat(trimmed) else onCreateGoal(trimmed)
+                                val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                    putExtra(
+                                        android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                        android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                                    )
+                                    putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Speak to JARVIS")
                                 }
-                            },
-                            enabled = input.isNotBlank(),
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (input.isNotBlank()) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.surfaceVariant
-                                )
+                                runCatching { voiceLauncher.launch(intent) }
+                                    .onFailure { onOpenAttachmentNotice("Speech recognition is not available on this device.") }
+                            }
                         ) {
-                            Icon(
-                                Icons.Rounded.ArrowUpward,
-                                contentDescription = "Send",
-                                tint = if (input.isNotBlank()) MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Icon(Icons.Rounded.Mic, contentDescription = "Voice input", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (isStreaming) {
+                            IconButton(
+                                onClick = onStopStreaming,
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(CircleShape)
+                                    .background(JarvisRose)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Stop,
+                                    contentDescription = "Stop generating",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        } else {
+                            val canSend = input.isNotBlank()
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (canSend) Brush.linearGradient(listOf(JarvisCyan, JarvisViolet, JarvisMagenta))
+                                        else Brush.linearGradient(listOf(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.surfaceVariant))
+                                    )
+                                    .clickable(enabled = canSend) {
+                                        val trimmed = input.trim()
+                                        if (trimmed.isNotEmpty()) {
+                                            input = ""
+                                            if (mode == AppMode.CHAT) onSendChat(trimmed) else onCreateGoal(trimmed)
+                                        }
+                                    }
+                            ) {
+                                Icon(
+                                    Icons.Rounded.ArrowUpward,
+                                    contentDescription = "Send",
+                                    tint = if (canSend) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
         }
-    }
     }
 
     if (showModelSheet) {
         val sheetState = rememberModalBottomSheetState()
-        ModalBottomSheet(onDismissRequest = { showModelSheet = false }, sheetState = sheetState) {
+        ModalBottomSheet(
+            onDismissRequest = { showModelSheet = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Select Model", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Unavailable models require a configured provider key on the server.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(4.dp))
+                Text("Select AI Model", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 models.forEach { m ->
-                    val isSel = selectedModel?.id == m.id && selectedModel.provider == m.provider
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isSel) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
+                    val isSelected = selectedModel?.id == m.id && selectedModel?.provider == m.provider
+                    LiquidGlassSurface(
+                        cornerRadius = 14.dp,
+                        tintAlpha = if (isSelected) 0.72f else 0.42f,
+                        borderAlpha = if (isSelected) 0.55f else 0.16f,
+                        accentGlow = if (isSelected) JarvisCyan else JarvisViolet,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
                             .clickable(enabled = m.available) {
                                 onSelectModel(m)
                                 showModelSheet = false
                             }
                     ) {
                         Row(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier.padding(14.dp).fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = m.displayName,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (m.available) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        text = m.category.uppercase(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                                Text(m.displayName, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                                 Text(
-                                    text = m.description,
+                                    m.description,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Text(
-                                text = when {
-                                    !m.available -> "Unavailable"
-                                    m.isSimulated -> "Simulated"
-                                    isSel -> "Selected"
-                                    else -> "Ready"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (!m.available) JarvisRose else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            if (isSelected) {
+                                Text("Active", style = MaterialTheme.typography.labelSmall, color = JarvisCyan, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }
