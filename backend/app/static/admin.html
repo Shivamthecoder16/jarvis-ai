@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>JARVIS — Admin Console</title>
+<style>
+  :root {
+    --bg: #05050a;
+    --glass: rgba(18, 18, 30, 0.62);
+    --glass-strong: rgba(24, 24, 40, 0.78);
+    --border: rgba(255, 255, 255, 0.12);
+    --border-soft: rgba(255, 255, 255, 0.07);
+    --text: #f3f4fa;
+    --muted: #9aa0b8;
+    --violet: #9b6dff;
+    --cyan: #38d9f5;
+    --magenta: #ec4899;
+    --ok: #34d399;
+    --warn: #fbbf24;
+    --err: #fb7185;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; overflow-x: hidden; }
+
+  /* Seamless animated aurora ribbons */
+  .aurora { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: radial-gradient(ellipse at 18% 12%, rgba(155,109,255,0.22), transparent 52%), radial-gradient(ellipse at 82% 85%, rgba(56,217,245,0.18), transparent 50%), radial-gradient(ellipse at 65% 22%, rgba(236,72,153,0.16), transparent 48%), #05050a; }
+  .ribbon { position: absolute; width: 120vw; height: 42vh; left: -10vw; filter: blur(64px); opacity: 0.36; border-radius: 50%; animation: drift 22s ease-in-out infinite alternate; will-change: transform; }
+  .r1 { top: -8vh; background: linear-gradient(90deg, rgba(155,109,255,0.7), rgba(236,72,153,0.6), rgba(56,217,245,0.45)); }
+  .r2 { bottom: -12vh; background: linear-gradient(90deg, rgba(56,217,245,0.55), rgba(99,102,241,0.6), rgba(155,109,255,0.45)); animation-duration: 28s; animation-direction: alternate-reverse; }
+  @keyframes drift {
+    0% { transform: translate3d(-3vw, -1vh, 0) rotate(-3deg) scale(1); }
+    100% { transform: translate3d(3vw, 2vh, 0) rotate(3deg) scale(1.06); }
+  }
+  @media (prefers-reduced-motion: reduce) { .ribbon { animation: none; } }
+
+  .glass { background: var(--glass); backdrop-filter: blur(22px) saturate(135%); -webkit-backdrop-filter: blur(22px) saturate(135%); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 12px 36px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08); }
+
+  /* Login View */
+  #login-view { position: relative; z-index: 2; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .login-card { width: 100%; max-width: 420px; padding: 32px 28px; }
+  .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+  .orb { width: 36px; height: 36px; border-radius: 50%; background: conic-gradient(from 0deg, var(--violet), var(--magenta), var(--cyan), var(--violet)); box-shadow: 0 0 22px rgba(155,109,255,0.5); flex-shrink: 0; }
+  .brand h1 { font-size: 18px; font-weight: 700; letter-spacing: 0.04em; }
+  .brand span { font-size: 12px; color: var(--muted); display: block; font-weight: 400; letter-spacing: 0; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 14px 0 6px; }
+  input, select { width: 100%; padding: 11px 13px; border-radius: 12px; border: 1px solid var(--border); background: rgba(8,8,16,0.72); color: var(--text); font-size: 14px; outline: none; transition: border-color 0.18s; }
+  input:focus, select:focus { border-color: var(--violet); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 16px; border-radius: 12px; border: 1px solid var(--border); background: linear-gradient(135deg, rgba(155,109,255,0.85), rgba(99,102,241,0.85)); color: #fff; font-weight: 600; font-size: 13px; cursor: pointer; transition: transform 0.12s, opacity 0.18s; }
+  .btn:hover { opacity: 0.94; }
+  .btn:active { transform: scale(0.98); }
+  .btn-ghost { background: rgba(255,255,255,0.06); color: var(--text); }
+  .btn-danger { background: rgba(251,113,133,0.22); border-color: rgba(251,113,133,0.45); color: #fecdd3; }
+  .btn-sm { padding: 6px 11px; font-size: 12px; border-radius: 9px; }
+  .msg { margin-top: 12px; font-size: 13px; color: var(--err); min-height: 18px; }
+
+  /* App Shell */
+  #app-view { position: relative; z-index: 2; display: none; min-height: 100vh; padding: 16px; gap: 16px; }
+  .sidebar { width: 240px; flex-shrink: 0; padding: 18px 14px; display: flex; flex-direction: column; gap: 4px; height: calc(100vh - 32px); position: sticky; top: 16px; overflow-y: auto; }
+  .nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 11px; color: var(--muted); font-size: 13.5px; cursor: pointer; border: 1px solid transparent; transition: background 0.15s, color 0.15s, border-color 0.15s; background: transparent; width: 100%; text-align: left; }
+  .nav-item:hover { background: rgba(255,255,255,0.06); color: var(--text); }
+  .nav-item.active { background: rgba(155,109,255,0.18); color: #fff; border-color: rgba(155,109,255,0.38); }
+  .nav-spacer { flex: 1; }
+
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; gap: 12px; }
+  .topbar h2 { font-size: 18px; font-weight: 600; }
+  .topbar-right { display: flex; align-items: center; gap: 10px; }
+  .pill { font-size: 11.5px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: rgba(255,255,255,0.06); color: var(--muted); white-space: nowrap; }
+  .pill.ok { color: var(--ok); border-color: rgba(52,211,153,0.4); background: rgba(52,211,153,0.1); }
+  .pill.warn { color: var(--warn); border-color: rgba(251,191,36,0.4); background: rgba(251,191,36,0.1); }
+  .pill.err { color: var(--err); border-color: rgba(251,113,133,0.4); background: rgba(251,113,133,0.1); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+  .kpi { padding: 18px 18px 16px; }
+  .kpi .k-label { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  .kpi .k-val { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+  .kpi .k-sub { font-size: 11.5px; color: var(--muted); margin-top: 6px; }
+
+  .panel { padding: 18px 20px; }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; gap: 10px; flex-wrap: wrap; }
+  .panel-head h3 { font-size: 15px; font-weight: 600; }
+
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-weight: 500; color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; padding: 10px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  td { padding: 11px 10px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: rgba(255,255,255,0.06); padding: 2px 6px; border-radius: 6px; color: #dbeafe; }
+
+  .bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 12.5px; }
+  .bar-track { flex: 1; height: 10px; border-radius: 999px; background: rgba(255,255,255,0.07); overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--violet), var(--cyan)); }
+
+  .empty { color: var(--muted); font-size: 13px; padding: 20px 0; text-align: center; }
+
+  .mobile-menu-btn { display: none; }
+  @media (max-width: 860px) {
+    #app-view { flex-direction: column; padding: 10px; gap: 10px; }
+    .sidebar { position: fixed; left: 10px; top: 10px; bottom: 10px; height: auto; z-index: 30; transform: translateX(-120%); transition: transform 0.22s ease; }
+    .sidebar.open { transform: translateX(0); }
+    .mobile-menu-btn { display: inline-flex; }
+  }
+</style>
+</head>
+<body>
+<div class="aurora"><div class="ribbon r1"></div><div class="ribbon r2"></div></div>
+
+<!-- SIGN IN VIEW -->
+<div id="login-view">
+  <div class="glass login-card">
+    <div class="brand">
+      <div class="orb"></div>
+      <div><h1>JARVIS</h1><span>Admin Console</span></div>
+    </div>
+    <p style="font-size:13px;color:var(--muted);line-height:1.5;margin-bottom:8px;">
+      Sign in with an administrator account to monitor users, devices, AI models, agent tasks, and system health.
+    </p>
+    <form id="login-form">
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="email" required placeholder="admin@example.com" />
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required placeholder="••••••••" />
+      <div id="bootstrap-box" style="display:none;margin-top:14px;padding:12px;border-radius:12px;border:1px solid rgba(56,217,245,0.35);background:rgba(56,217,245,0.08);font-size:12.5px;color:#cffafe;">
+        No admin account exists yet. After signing in (or registering), you can promote your account once.
+        <input id="bootstrap-token" type="password" placeholder="Optional bootstrap token" style="margin-top:8px;" />
+        <button type="button" class="btn btn-sm" id="btn-bootstrap" style="margin-top:8px;width:100%;">Claim First Admin</button>
+      </div>
+      <button type="submit" class="btn" style="width:100%;margin-top:18px;">Sign In</button>
+      <div id="login-msg" class="msg"></div>
+    </form>
+  </div>
+</div>
+
+<!-- ADMIN APP SHELL -->
+<div id="app-view">
+  <aside class="glass sidebar" id="sidebar">
+    <div class="brand" style="margin:2px 6px 14px;">
+      <div class="orb" style="width:30px;height:30px;"></div>
+      <div><h1 style="font-size:15px;">JARVIS</h1><span style="font-size:11px;">Backend 2.0 Admin</span></div>
+    </div>
+    <button class="nav-item active" data-page="overview">Overview</button>
+    <button class="nav-item" data-page="users">Users</button>
+    <button class="nav-item" data-page="devices">Devices</button>
+    <button class="nav-item" data-page="models">AI Models</button>
+    <button class="nav-item" data-page="agents">Agent Monitoring</button>
+    <button class="nav-item" data-page="tools">Tool Registry</button>
+    <button class="nav-item" data-page="usage">Usage Analytics</button>
+    <button class="nav-item" data-page="health">System Health</button>
+    <button class="nav-item" data-page="audit">Audit Logs</button>
+    <button class="nav-item" data-page="settings">Settings</button>
+    <div class="nav-spacer"></div>
+    <button class="nav-item" id="btn-logout">Sign Out</button>
+  </aside>
+
+  <main class="main">
+    <header class="glass topbar">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <button class="btn btn-ghost btn-sm mobile-menu-btn" id="btn-menu">Menu</button>
+        <h2 id="page-title">Overview</h2>
+      </div>
+      <div class="topbar-right">
+        <span class="pill ok" id="live-pill">Live DB</span>
+        <button class="btn btn-ghost btn-sm" id="btn-refresh">Refresh</button>
+      </div>
+    </header>
+    <section id="content"></section>
+  </main>
+</div>
+
+<script>
+(() => {
+  const TOKEN_KEY = "jarvis_admin_token";
+  let token = sessionStorage.getItem(TOKEN_KEY) || "";
+  let currentPage = "overview";
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+  const fmtUptime = (sec) => {
+    sec = Number(sec || 0);
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    return h ? `${h}h ${m}m` : m ? `${m}m ${s}s` : `${s}s`;
+  };
+  const pill = (text, kind="") => `<span class="pill ${kind}">${esc(text)}</span>`;
+  const statusKind = (s) => {
+    s = String(s || "").toLowerCase();
+    if (["ok","active","completed","healthy","approved"].includes(s)) return "ok";
+    if (["pending","planned","running","waiting_approval","unverified","configured_unverified","simulated"].includes(s)) return "warn";
+    if (["failed","error","revoked","suspended","blocked","cancelled"].includes(s)) return "err";
+    return "";
+  };
+
+  async function api(path, opts={}) {
+    const headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
+    if (token) headers["Authorization"] = "Bearer " + token;
+    const res = await fetch(path, Object.assign({}, opts, { headers }));
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    return data;
+  }
+
+  async function checkBootstrap() {
+    try {
+      const b = await api("/api/admin/bootstrap-status");
+      if (!b.admin_exists) $("bootstrap-box").style.display = "block";
+    } catch (_) {}
+  }
+
+  async function enterApp() {
+    try {
+      await api("/api/admin/overview");
+      $("login-view").style.display = "none";
+      $("app-view").style.display = "flex";
+      renderPage(currentPage);
+    } catch (e) {
+      $("login-msg").textContent = e.message;
+      $("login-view").style.display = "flex";
+      $("app-view").style.display = "none";
+    }
+  }
+
+  $("login-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    $("login-msg").textContent = "";
+    try {
+      const res = await api("/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ email: $("email").value.trim(), password: $("password").value })
+      });
+      token = res.access_token || res.token || (res.session && (res.session.access_token || res.session.token)) || "";
+      if (!token) throw new Error("Login did not return a session token.");
+      sessionStorage.setItem(TOKEN_KEY, token);
+      await enterApp();
+    } catch (e) {
+      $("login-msg").textContent = e.message;
+    }
+  });
+
+  $("btn-bootstrap").addEventListener("click", async () => {
+    $("login-msg").textContent = "";
+    try {
+      if (!token) {
+        const res = await api("/api/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ email: $("email").value.trim(), password: $("password").value })
+        });
+        token = res.access_token || res.token || (res.session && (res.session.access_token || res.session.token)) || "";
+        sessionStorage.setItem(TOKEN_KEY, token);
+      }
+      await api("/api/admin/bootstrap", {
+        method: "POST",
+        body: JSON.stringify({ bootstrap_token: $("bootstrap-token").value })
+      });
+      await enterApp();
+    } catch (e) {
+      $("login-msg").textContent = e.message;
+    }
+  });
+
+  $("btn-logout").addEventListener("click", () => {
+    sessionStorage.removeItem(TOKEN_KEY);
+    token = "";
+    location.reload();
+  });
+  $("btn-refresh").addEventListener("click", () => renderPage(currentPage));
+  $("btn-menu").addEventListener("click", () => $("sidebar").classList.toggle("open"));
+
+  document.querySelectorAll(".nav-item[data-page]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".nav-item").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentPage = btn.dataset.page;
+      $("page-title").textContent = btn.textContent;
+      $("sidebar").classList.remove("open");
+      renderPage(currentPage);
+    });
+  });
+
+  async function renderPage(page) {
+    const c = $("content");
+    c.innerHTML = `<div class="glass panel"><div class="empty">Loading real backend data...</div></div>`;
+    try {
+      if (page === "overview") return await renderOverview(c);
+      if (page === "users") return await renderUsers(c);
+      if (page === "devices") return await renderDevices(c);
+      if (page === "models") return await renderModels(c);
+      if (page === "agents") return await renderAgents(c);
+      if (page === "tools") return await renderTools(c);
+      if (page === "usage") return await renderUsage(c);
+      if (page === "health") return await renderHealth(c);
+      if (page === "audit") return await renderAudit(c);
+      if (page === "settings") return await renderSettings(c);
+    } catch (e) {
+      c.innerHTML = `<div class="glass panel"><div class="empty" style="color:var(--err);">Error: ${esc(e.message)}</div></div>`;
+    }
+  }
+
+  async function renderOverview(c) {
+    const d = await api("/api/admin/overview");
+    c.innerHTML = `
+      <div class="grid">
+        <div class="glass kpi"><div class="k-label">Total Accounts</div><div class="k-val">${d.total_accounts}</div><div class="k-sub">${d.active_accounts} active</div></div>
+        <div class="glass kpi"><div class="k-label">Paired Devices</div><div class="k-val">${d.paired_devices}</div><div class="k-sub">${d.online_devices} online right now</div></div>
+        <div class="glass kpi"><div class="k-label">AI Requests</div><div class="k-val">${d.total_ai_requests}</div><div class="k-sub">${d.total_api_requests} total API calls</div></div>
+        <div class="glass kpi"><div class="k-label">Agent Tasks</div><div class="k-val">${d.agent_tasks_completed}</div><div class="k-sub">${d.agent_tasks_failed} failed · ${d.agent_tasks_active} active</div></div>
+        <div class="glass kpi"><div class="k-label">Pending Approvals</div><div class="k-val">${d.pending_approvals}</div><div class="k-sub">awaiting user decision</div></div>
+        <div class="glass kpi"><div class="k-label">API Errors</div><div class="k-val">${d.api_errors}</div><div class="k-sub">${d.error_rate_pct}% error rate · ${d.avg_latency_ms}ms avg</div></div>
+        <div class="glass kpi"><div class="k-label">Uptime</div><div class="k-val">${fmtUptime(d.uptime_seconds)}</div><div class="k-sub">${pill(d.health, "ok")}</div></div>
+      </div>`;
+  }
+
+  async function renderUsers(c) {
+    const d = await api("/api/admin/users");
+    const rows = (d.users || []).map((u) => `
+      <tr>
+        <td>${esc(u.email)}</td>
+        <td>${esc(u.display_name || "—")}</td>
+        <td>${pill(u.role, u.role === "admin" ? "ok" : "")}</td>
+        <td>${pill(u.status, statusKind(u.status))}</td>
+        <td>${u.device_count}</td>
+        <td style="color:var(--muted);">${esc((u.created_at || "").slice(0,10))}</td>
+        <td>${u.role !== "admin" ? `<button class="btn btn-sm ${u.status === 'active' ? 'btn-danger' : 'btn-ghost'}" data-uid="${esc(u.id)}" data-next="${u.status === 'active' ? 'suspended' : 'active'}">${u.status === 'active' ? 'Suspend' : 'Activate'}</button>` : "—"}</td>
+      </tr>`).join("");
+    c.innerHTML = `<div class="glass panel"><div class="panel-head"><h3>Registered Accounts (${(d.users||[]).length})</h3></div>
+      ${rows ? `<div class="table-wrap"><table><thead><tr><th>Email</th><th>Name</th><th>Role</th><th>Status</th><th>Devices</th><th>Joined</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty">No registered users yet.</div>`}</div>`;
+    c.querySelectorAll("button[data-uid]").forEach((b) => b.addEventListener("click", async () => {
+      await api(`/api/admin/users/${b.dataset.uid}/status`, { method: "PATCH", body: JSON.stringify({ status: b.dataset.next }) });
+      renderUsers(c);
+    }));
+  }
+
+  async function renderDevices(c) {
+    const d = await api("/api/admin/devices");
+    const rows = (d.devices || []).map((dev) => `
+      <tr>
+        <td>${esc(dev.name)}</td>
+        <td>${esc(dev.platform)} ${esc(dev.android_version || "")}</td>
+        <td>${esc(dev.model || "—")}</td>
+        <td>${pill(dev.online ? "online" : "offline", dev.online ? "ok" : "")}</td>
+        <td>${pill(dev.status, statusKind(dev.status))}</td>
+        <td style="color:var(--muted);">${esc((dev.last_active_at || "").slice(0,19).replace("T"," "))}</td>
+        <td>${dev.status === "active" ? `<button class="btn btn-danger btn-sm" data-did="${esc(dev.id)}">Revoke</button>` : "—"}</td>
+      </tr>`).join("");
+    c.innerHTML = `<div class="glass panel"><div class="panel-head"><h3>Registered Devices (${(d.devices||[]).length})</h3></div>
+      ${rows ? `<div class="table-wrap"><table><thead><tr><th>Name</th><th>Platform</th><th>Model</th><th>Connection</th><th>Status</th><th>Last Active</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty">No paired devices recorded.</div>`}</div>`;
+    c.querySelectorAll("button[data-did]").forEach((b) => b.addEventListener("click", async () => {
+      await api(`/api/admin/devices/${b.dataset.did}/revoke`, { method: "POST" });
+      renderDevices(c);
+    }));
+  }
+
+  async function renderModels(c) {
+    const d = await api("/api/admin/models");
+    const rows = (d.models || []).map((m) => `
+      <tr>
+        <td><strong>${esc(m.display_name)}</strong><br><code style="font-size:11px;">${esc(m.model_id)}</code></td>
+        <td>${esc(m.provider)}</td>
+        <td>${(m.capabilities || []).map((x) => pill(x)).join(" ")}</td>
+        <td>${pill(m.verified_status, statusKind(m.verified_status))}</td>
+        <td style="color:var(--muted);font-size:12px;">${esc(m.credential_status)}</td>
+        <td>${m.is_default ? pill("default", "ok") : "—"}</td>
+      </tr>`).join("");
+    c.innerHTML = `
+      <div class="glass panel">
+        <div class="panel-head"><h3>AI Model Registry</h3><span style="font-size:12px;color:var(--muted);">API keys are never returned or displayed</span></div>
+        ${rows ? `<div class="table-wrap"><table><thead><tr><th>Model</th><th>Provider</th><th>Capabilities</th><th>Verification</th><th>Credentials</th><th>Default</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty">No models configured.</div>`}
+      </div>`;
+  }
+
+  async function renderAgents(c) {
+    const [a, ap] = await Promise.all([api("/api/admin/agents"), api("/api/admin/approvals")]);
+    const rows = (a.tasks || []).map((t) => `
+      <tr>
+        <td><code>${esc(t.id.slice(0,12))}</code></td>
+        <td>${esc(t.goal)}</td>
+        <td>${pill(t.status, statusKind(t.status))}</td>
+        <td>${esc(t.provider || "—")}</td>
+        <td style="color:var(--muted);">${esc((t.created_at || "").slice(0,19).replace("T"," "))}</td>
+        <td>${["planned","running","waiting_approval"].includes(t.status) ? `<button class="btn btn-danger btn-sm" data-gid="${esc(t.id)}">Cancel</button>` : "—"}</td>
+      </tr>`).join("");
+    const apRows = (ap.approvals || []).map((r) => `
+      <tr><td><code>${esc(r.tool_name)}</code></td><td>${pill(r.risk_level, r.risk_level === "HIGH" ? "err" : "warn")}</td><td>${pill(r.status, statusKind(r.status))}</td><td>${esc(r.summary || "")}</td></tr>`).join("");
+    c.innerHTML = `
+      <div class="glass panel" style="margin-bottom:16px;"><div class="panel-head"><h3>Agent Tasks</h3><span style="font-size:12px;color:var(--muted);">Monitoring only — no silent remote execution</span></div>
+        ${rows ? `<div class="table-wrap"><table><thead><tr><th>ID</th><th>Goal</th><th>Status</th><th>Provider</th><th>Started</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty">No agent tasks recorded yet.</div>`}</div>
+      <div class="glass panel"><div class="panel-head"><h3>Approval Requests</h3></div>
+        ${apRows ? `<div class="table-wrap"><table><thead><tr><th>Tool</th><th>Risk</th><th>Status</th><th>Summary</th></tr></thead><tbody>${apRows}</tbody></table></div>` : `<div class="empty">No approval requests.</div>`}</div>`;
+    c.querySelectorAll("button[data-gid]").forEach((b) => b.addEventListener("click", async () => {
+      await api(`/api/admin/agents/${b.dataset.gid}/cancel`, { method: "POST" });
+      renderAgents(c);
+    }));
+  }
+
+  async function renderTools(c) {
+    const d = await api("/api/admin/tools");
+    const rows = (d.tools || []).map((t) => `
+      <tr>
+        <td><code>${esc(t.name)}</code></td>
+        <td>${esc(t.category)}</td>
+        <td>${pill(t.risk_level, t.risk_level === "HIGH" ? "err" : t.risk_level === "MEDIUM" ? "warn" : "ok")}</td>
+        <td>${pill(t.enabled ? "enabled" : "disabled", t.enabled ? "ok" : "err")}</td>
+        <td>${t.invocations}</td>
+        <td>${t.errors}</td>
+        <td style="color:var(--muted);max-width:300px;">${esc(t.description)}</td>
+      </tr>`).join("");
+    c.innerHTML = `<div class="glass panel"><div class="panel-head"><h3>Registered Tools (${(d.tools||[]).length})</h3></div>
+      ${rows ? `<div class="table-wrap"><table><thead><tr><th>Tool</th><th>Category</th><th>Risk</th><th>Status</th><th>Runs</th><th>Errors</th><th>Description</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty">No tools registered.</div>`}</div>`;
+  }
+
+  async function renderUsage(c) {
+    const d = await api("/api/admin/usage");
+    const maxHits = Math.max(1, ...(d.by_route || []).map((r) => r.hits));
+    const bars = (d.by_route || []).map((r) => `
+      <div class="bar-row">
+        <code style="min-width:190px;">${esc(r.route)}</code>
+        <div class="bar-track"><div class="bar-fill" style="width:${Math.round((r.hits / maxHits) * 100)}%"></div></div>
+        <span style="min-width:95px;text-align:right;color:var(--muted);">${r.hits} · ${r.avg_latency_ms}ms</span>
+      </div>`).join("");
+    c.innerHTML = `
+      <div class="grid" style="margin-bottom:16px;">
+        <div class="glass kpi"><div class="k-label">Total Tracked Requests</div><div class="k-val">${d.total_requests}</div></div>
+        <div class="glass kpi"><div class="k-label">Total Errors</div><div class="k-val">${d.total_errors}</div></div>
+        <div class="glass kpi"><div class="k-label">Error Rate</div><div class="k-val">${d.error_rate_pct}%</div></div>
+      </div>
+      <div class="glass panel"><div class="panel-head"><h3>Requests by Endpoint</h3></div>${bars || `<div class="empty">No API usage records yet.</div>`}</div>`;
+  }
+
+  async function renderHealth(c) {
+    const h = await api("/api/admin/health");
+    c.innerHTML = `
+      <div class="grid">
+        <div class="glass kpi"><div class="k-label">FastAPI Server</div><div class="k-val">${pill(h.fastapi.status, "ok")}</div><div class="k-sub">Uptime ${fmtUptime(h.fastapi.uptime_seconds)}</div></div>
+        <div class="glass kpi"><div class="k-label">Database (${esc(h.database.engine)})</div><div class="k-val">${pill(h.database.status, statusKind(h.database.status))}</div><div class="k-sub">${h.database.latency_ms}ms · ${h.database.persistent_cloud ? "Persistent Cloud" : "Local / Ephemeral"}</div></div>
+        <div class="glass kpi"><div class="k-label">WebSocket Hub</div><div class="k-val">${pill(h.websocket_hub.status, "ok")}</div><div class="k-sub">${h.websocket_hub.online_devices} connected devices</div></div>
+        <div class="glass kpi"><div class="k-label">AI Provider (${esc(h.ai_provider.provider)})</div><div class="k-val">${pill(h.ai_provider.status, statusKind(h.ai_provider.status))}</div><div class="k-sub">${esc(h.ai_provider.model)}</div></div>
+      </div>`;
+  }
+
+  async function renderAudit(c) {
+    const d = await api("/api/admin/audit-logs");
+    const rows = (d.logs || []).map((l) => `
+      <tr>
+        <td style="color:var(--muted);white-space:nowrap;">${esc((l.created_at || "").slice(0,19).replace("T"," "))}</td>
+        <td>${pill(l.actor_type, l.actor_type === "admin" ? "ok" : "")}</td>
+        <td><code>${esc(l.action)}</code></td>
+        <td>${esc(l.resource_type)} ${esc(l.resource_id)}</td>
+      </tr>`).join("");
+    c.innerHTML = `<div class="glass panel"><div class="panel-head"><h3>Audit Logs</h3></div>
+      ${rows ? `<div class="table-wrap"><table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Resource</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty">No audit events recorded yet.</div>`}</div>`;
+  }
+
+  async function renderSettings(c) {
+    const d = await api("/api/admin/settings");
+    const s = d.settings || {};
+    const fields = Object.entries(s).map(([k, v]) => `
+      <div><label for="set-${esc(k)}">${esc(k)}</label><input id="set-${esc(k)}" data-key="${esc(k)}" value="${esc(v)}" /></div>`).join("");
+    c.innerHTML = `<div class="glass panel" style="max-width:560px;"><div class="panel-head"><h3>Platform Settings</h3></div>
+      <form id="settings-form">${fields}<button class="btn" type="submit" style="margin-top:16px;">Save Settings</button><div id="set-msg" class="msg" style="color:var(--ok);"></div></form></div>`;
+    $("settings-form").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const updates = {};
+      c.querySelectorAll("input[data-key]").forEach((i) => updates[i.dataset.key] = i.value);
+      await api("/api/admin/settings", { method: "PATCH", body: JSON.stringify(updates) });
+      $("set-msg").textContent = "Settings saved.";
+    });
+  }
+
+  checkBootstrap();
+  if (token) enterApp();
+})();
+</script>
+</body>
+</html>

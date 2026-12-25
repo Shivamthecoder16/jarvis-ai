@@ -299,6 +299,37 @@ CREATE INDEX IF NOT EXISTS idx_api_credentials_owner ON api_credentials(owner_us
 CREATE INDEX IF NOT EXISTS idx_agent_tasks_owner ON agent_tasks(owner_user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_activity_logs_owner ON activity_logs(owner_user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_user_devices_owner ON user_devices(owner_user_id, status);
+
+-- Backend 2.0: Provider-Neutral Model Registry & Real Usage Analytics (additive)
+CREATE TABLE IF NOT EXISTS model_configs (
+    id TEXT PRIMARY KEY,
+    provider TEXT NOT NULL,
+    model_id TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    capabilities_json TEXT NOT NULL DEFAULT '["chat"]',
+    is_default INTEGER NOT NULL DEFAULT 0,
+    is_enabled INTEGER NOT NULL DEFAULT 1,
+    verified_status TEXT NOT NULL DEFAULT 'unverified',
+    last_verified_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS usage_records (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT '',
+    method TEXT NOT NULL,
+    route TEXT NOT NULL,
+    provider TEXT NOT NULL DEFAULT '',
+    model TEXT NOT NULL DEFAULT '',
+    status_code INTEGER NOT NULL DEFAULT 200,
+    latency_ms REAL NOT NULL DEFAULT 0,
+    is_error INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_usage_records_created ON usage_records(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_usage_records_route ON usage_records(route, status_code);
 """
 
 
@@ -370,6 +401,60 @@ class Database:
                     "INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
                     (key, value, now),
                 )
+            # Additive migration: ensure users.role column exists (preserving existing rows)
+            try:
+                cols = [r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
+                if "role" not in cols:
+                    conn.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'")
+            except Exception:
+                pass
+            # Seed honest default model registry rows if table is empty
+            try:
+                cnt = conn.execute("SELECT COUNT(*) AS c FROM model_configs").fetchone()
+                if cnt and int(cnt["c"]) == 0:
+                    seeds = [
+                        ("mdl_gemini_flash_lite", "gemini", "gemini-3.5-flash-lite", "Gemini Flash-Lite", '["chat","tools","agent"]', 1, 1, "unverified"),
+                        ("mdl_gemini_flash", "gemini", "gemini-2.5-flash", "Gemini 2.5 Flash", '["chat","tools","vision","agent"]', 0, 1, "unverified"),
+                        ("mdl_demo_local", "demo", "jarvis-demo-planner-v1", "Demo Mode (Simulated)", '["simulated"]', 0, 1, "simulated"),
+                    ]
+                    for sid, prov, mid, dname, caps, is_def, is_en, vstat in seeds:
+                        conn.execute(
+                            """
+                            INSERT OR IGNORE INTO model_configs
+                            (id, provider, model_id, display_name, capabilities_json, is_default, is_enabled, verified_status, created_at, updated_at)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            """,
+                            (sid, prov, mid, dname, caps, is_def, is_en, vstat, now, now),
+                        )
+            except Exception:
+                pass
+
+    def log_usage(
+        self,
+        method: str,
+        route: str,
+        status_code: int,
+        latency_ms: float,
+        user_id: str = "",
+        provider: str = "",
+        model: str = "",
+    ) -> None:
+        import uuid
+        rec_id = f"usg_{uuid.uuid4().hex[:14]}"
+        now = utc_now_iso()
+        is_err = 1 if int(status_code) >= 400 else 0
+        try:
+            with self.connect() as conn:
+                conn.execute(
+                    """
+                    INSERT INTO usage_records
+                    (id, user_id, method, route, provider, model, status_code, latency_ms, is_error, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (rec_id, user_id, method, route[:120], provider, model, int(status_code), round(float(latency_ms), 2), is_err, now),
+                )
+        except Exception:
+            pass
 
     def get_setting(self, key: str, default: str = "") -> str:
         with self.connect() as conn:

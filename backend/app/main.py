@@ -99,6 +99,33 @@ def create_app(app_settings: Settings | None = None, db_path: str | None = None)
     app.include_router(build_devices_router(device_manager))
     app.include_router(build_auth_router(multi_user))
 
+    from app.admin import AdminService, build_admin_router
+    admin_service = AdminService(db, cfg, multi_user, device_manager, registry)
+    app.state.admin_service = admin_service
+    app.include_router(build_admin_router(admin_service, multi_user))
+
+    @app.middleware("http")
+    async def record_usage_middleware(request: Request, call_next: Any) -> Any:
+        import time as _time
+        path = request.url.path
+        track = path.startswith("/api/") and not path.startswith(("/api/ping", "/api/health", "/api/admin/"))
+        t0 = _time.monotonic()
+        resp = await call_next(request)
+        if track:
+            latency_ms = (_time.monotonic() - t0) * 1000.0
+            db.log_usage(
+                method=request.method,
+                route=path,
+                status_code=getattr(resp, "status_code", 200),
+                latency_ms=latency_ms,
+            )
+        return resp
+
+    @app.get("/admin")
+    def admin_panel() -> FileResponse:
+        admin_html = Path(__file__).resolve().parent / "static" / "admin.html"
+        return FileResponse(admin_html, media_type="text/html")
+
     @app.get("/api/quota")
     def get_daily_quota(request: Request) -> dict[str, Any]:
         return daily_quota.status(client_ip_from_request(request))
