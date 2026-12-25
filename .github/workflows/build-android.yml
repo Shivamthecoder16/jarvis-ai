@@ -49,13 +49,13 @@ jobs:
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/jarvis-persistent.jks"
           echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/jarvis-persistent.jks" >> "$GITHUB_ENV"
 
-      - name: Run Unit Tests & Build Debug APK
+      - name: Run Unit Tests & Build Release APK
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           APP_VERSION_CODE: ${{ github.run_number }}
-        run: gradle testDebugUnitTest assembleDebug --no-daemon --stacktrace
+        run: gradle testDebugUnitTest assembleRelease --no-daemon --stacktrace
 
       - name: Clean Up Keystore File
         if: always()
@@ -69,11 +69,11 @@ jobs:
           path: android-companion/app/build/test-results/testDebugUnitTest/
           if-no-files-found: warn
 
-      - name: Upload Debug APK Artifact
+      - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: jarvis-companion-debug-apk
-          path: android-companion/app/build/outputs/apk/debug/app-debug.apk
+          name: jarvis-companion-release-apk
+          path: android-companion/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
       - name: Publish APK to GitHub Release
@@ -82,13 +82,13 @@ jobs:
         working-directory: .
         run: |
           TAG="latest"
-          APK_SRC="android-companion/app/build/outputs/apk/debug/app-debug.apk"
-          APK_OUT="jarvis-companion-debug.apk"
+          APK_SRC="android-companion/app/build/outputs/apk/release/app-release.apk"
+          APK_OUT="jarvis-companion-release.apk"
           cp "$APK_SRC" "$APK_OUT"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK_OUT" --clobber
-            gh release edit "$TAG" --title "JARVIS Companion (Latest Build)" --notes "Latest verified debug APK built from commit ${GITHUB_SHA}." --latest
+            gh release edit "$TAG" --title "JARVIS Companion (Latest Release Build)" --notes "Latest signed, R8-optimized release APK built from commit ${GITHUB_SHA} (run #${GITHUB_RUN_NUMBER})." --latest
           else
-            gh release create "$TAG" "$APK_OUT" --title "JARVIS Companion (Latest Build)" --notes "Latest verified debug APK built from commit ${GITHUB_SHA}." --latest
+            gh release create "$TAG" "$APK_OUT" --title "JARVIS Companion (Latest Release Build)" --notes "Latest signed, R8-optimized release APK built from commit ${GITHUB_SHA} (run #${GITHUB_RUN_NUMBER})." --latest
           fi
 
