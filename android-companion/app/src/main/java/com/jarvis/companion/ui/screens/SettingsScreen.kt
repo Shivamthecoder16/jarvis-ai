@@ -49,7 +49,9 @@ fun SettingsScreen(
     darkTheme: Boolean = true,
     onToggleTheme: (() -> Unit)? = null,
     reduceMotion: Boolean = false,
-    onToggleReduceMotion: (() -> Unit)? = null
+    onToggleReduceMotion: (() -> Unit)? = null,
+    autoSpeak: Boolean = false,
+    onToggleAutoSpeak: (() -> Unit)? = null
 ) {
     var showAdvanced by remember { mutableStateOf(false) }
 
@@ -114,6 +116,28 @@ fun SettingsScreen(
                                 )
                             }
                             Switch(checked = reduceMotion, onCheckedChange = { onToggleReduceMotion() })
+                        }
+                    }
+                    if (onToggleAutoSpeak != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Speak Replies",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    "Read JARVIS replies aloud automatically",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            Switch(checked = autoSpeak, onCheckedChange = { onToggleAutoSpeak() })
                         }
                     }
                 }

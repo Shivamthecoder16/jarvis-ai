@@ -113,11 +113,14 @@ def create_app(app_settings: Settings | None = None, db_path: str | None = None)
         resp = await call_next(request)
         if track:
             latency_ms = (_time.monotonic() - t0) * 1000.0
+            is_ai_route = path.startswith(("/api/chat", "/api/agent/step", "/api/vision/analyze"))
             db.log_usage(
                 method=request.method,
                 route=path,
                 status_code=getattr(resp, "status_code", 200),
                 latency_ms=latency_ms,
+                provider=cfg.provider if is_ai_route else "",
+                model=cfg.gemini_model if is_ai_route else "",
             )
         return resp
 
@@ -145,11 +148,9 @@ def create_app(app_settings: Settings | None = None, db_path: str | None = None)
     @app.post("/api/agent/step")
     def agent_screen_step(
         payload: dict[str, Any],
-        x_gemini_api_key: str | None = Header(default=None),
+        x_gemini_api_key: str | None = Header(default=None, alias="X-Gemini-API-Key"),
     ) -> dict[str, Any]:
-        import os
-        allow_byok = os.environ.get("JARVIS_ALLOW_BYOK_HEADER", "true").lower() == "true"
-        api_key_override = x_gemini_api_key.strip() if (allow_byok and x_gemini_api_key) else None
+        api_key_override = x_gemini_api_key.strip() if (cfg.allow_byok_header and x_gemini_api_key) else None
         mem_ctx = memory.build_context_snippet()
         return screen_planner.plan_next_step(
             goal=str(payload.get("goal", "")),
@@ -303,6 +304,7 @@ def create_app(app_settings: Settings | None = None, db_path: str | None = None)
             api_key_override=override_key,
             provider_override=payload.provider,
             model_override=payload.model,
+            memory_context=payload.memory_context,
         )
 
     @app.post("/api/providers/test")
@@ -644,6 +646,7 @@ def create_app(app_settings: Settings | None = None, db_path: str | None = None)
                     api_key_override=override_key,
                     provider_override=payload.provider,
                     model_override=payload.model,
+                    memory_context=payload.memory_context,
                 )
             except Exception as exc:
                 yield f"data: {_json.dumps({'type': 'error', 'message': f'{type(exc).__name__}: {exc}'})}\n\n"
@@ -738,13 +741,21 @@ def create_app(app_settings: Settings | None = None, db_path: str | None = None)
 
     # --- Phase 3B / Phase 4: Multimodal Vision, Image & Video Generation ---
     @app.post("/api/vision/analyze")
-    def vision_analyze(payload: dict[str, Any]) -> dict[str, Any]:
+    def vision_analyze(
+        payload: dict[str, Any],
+        x_gemini_api_key: str | None = Header(default=None, alias="X-Gemini-API-Key"),
+    ) -> dict[str, Any]:
+        from app.agent.multimodal import analyze_image_with_gemini
+        override_key = x_gemini_api_key.strip() if (cfg.allow_byok_header and x_gemini_api_key) else ""
+        active_key = override_key or (cfg.gemini_api_key or "").strip()
         try:
-            return analyze_image_metadata_or_unavailable(
+            return analyze_image_with_gemini(
                 image_base64=str(payload.get("image_base64") or ""),
                 mime_type=str(payload.get("mime_type") or "image/png"),
                 prompt=str(payload.get("prompt") or ""),
-                provider_configured=False,
+                api_key=active_key,
+                model=str(payload.get("model") or cfg.gemini_model or "gemini-2.5-flash"),
+                timeout=cfg.llm_timeout_seconds,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

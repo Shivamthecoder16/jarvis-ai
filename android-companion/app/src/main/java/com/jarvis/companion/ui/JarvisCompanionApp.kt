@@ -150,6 +150,11 @@ fun JarvisCompanionApp() {
     var streamJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var darkTheme by remember { mutableStateOf(true) }
     var reduceMotion by remember { mutableStateOf(false) }
+    var autoSpeak by remember { mutableStateOf(false) }
+    val ttsHelper = remember { com.jarvis.companion.voice.VoiceTtsHelper(context) }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { ttsHelper.shutdown() }
+    }
     var agentGoals by remember { mutableStateOf<List<AgentGoalEntry>>(emptyList()) }
     var workspaceError by remember { mutableStateOf<String?>(null) }
 
@@ -506,6 +511,7 @@ fun JarvisCompanionApp() {
                                         geminiApiKey = geminiKey,
                                         provider = providerId,
                                         model = modelId,
+                                        memoryContext = localMemoryStore.buildContextSnippet(),
                                         onStatus = { st -> streamingStatus = st },
                                         onDelta = { delta -> streamingText += delta },
                                         onModeResolved = { m -> resolvedMode = m },
@@ -526,6 +532,9 @@ fun JarvisCompanionApp() {
                                             reply
                                         }
                                         chatMessages = chatMessages + AgentChatEntry(role = "assistant", content = finalReply, mode = resolvedMode)
+                                        if (autoSpeak && finalReply.isNotBlank()) {
+                                            ttsHelper.speak(finalReply)
+                                        }
                                         if (convId.startsWith("local_")) {
                                             localConvStore.saveMessages(convId, chatMessages, modelId)
                                             refreshConversations()
@@ -544,6 +553,7 @@ fun JarvisCompanionApp() {
                             }
                         },
                         onStopStreaming = {
+                            ttsHelper.stop()
                             com.jarvis.companion.agent.JarvisAccessibilityService.emergencyStop()
                             pendingAgentConfirm?.third?.complete(false)
                             pendingAgentConfirm = null
@@ -687,81 +697,233 @@ fun JarvisCompanionApp() {
                             }
                         },
                         onStepGoal = { goalId ->
+                            if (goalId.startsWith("local_") || goalId.startsWith("loop_")) {
+                                workspaceError = "Local device actions run automatically — tap Replan & Retry if you want to run it again."
+                                return@ChatWorkspaceScreen
+                            }
                             scope.launch {
                                 workspaceError = null
                                 isStreaming = true
-                                api.stepGoal(activeServerUrl, goalId).onFailure { workspaceError = it.message }
-                                api.fetchGoals(activeServerUrl).onSuccess { agentGoals = it }
-                                isStreaming = false
+                                try {
+                                    api.stepGoal(activeServerUrl, goalId).onFailure { workspaceError = it.message }
+                                    api.fetchGoals(activeServerUrl).onSuccess { remote ->
+                                        val locals = agentGoals.filter { it.id.startsWith("local_") || it.id.startsWith("loop_") }
+                                        agentGoals = locals + remote
+                                    }
+                                } finally {
+                                    isStreaming = false
+                                }
                             }
                         },
                         onStopGoal = { goalId ->
+                            if (goalId.startsWith("local_") || goalId.startsWith("loop_")) {
+                                com.jarvis.companion.agent.JarvisAccessibilityService.emergencyStop()
+                                pendingAgentConfirm?.third?.complete(false)
+                                pendingAgentConfirm = null
+                                streamJob?.cancel()
+                                streamJob = null
+                                isStreaming = false
+                                streamingStatus = null
+                                agentGoals = agentGoals.map {
+                                    if (it.id == goalId) it.copy(status = "cancelled", summary = "Stopped by user.") else it
+                                }
+                                return@ChatWorkspaceScreen
+                            }
                             scope.launch {
                                 api.stopGoal(activeServerUrl, goalId).onFailure { workspaceError = it.message }
-                                api.fetchGoals(activeServerUrl).onSuccess { agentGoals = it }
+                                api.fetchGoals(activeServerUrl).onSuccess { remote ->
+                                    val locals = agentGoals.filter { it.id.startsWith("local_") || it.id.startsWith("loop_") }
+                                    agentGoals = locals + remote
+                                }
                             }
                         },
                         onReplanGoal = { goalId ->
+                            if (goalId.startsWith("local_") || goalId.startsWith("loop_")) {
+                                val targetGoal = agentGoals.firstOrNull { it.id == goalId }?.goal.orEmpty()
+                                if (targetGoal.isBlank() || isStreaming) return@ChatWorkspaceScreen
+                                workspaceError = null
+                                val localRes = deviceExecutor.tryHandleLocalUserAction(targetGoal)
+                                if (localRes != null) {
+                                    val ok = localRes.optBoolean("ok", false)
+                                    val summary = if (ok) {
+                                        localRes.optString("message", "Completed on this device.")
+                                    } else {
+                                        localRes.optString("error").ifBlank { localRes.optString("message", "Could not run on this device.") }
+                                    }
+                                    agentGoals = agentGoals.map {
+                                        if (it.id == goalId) it.copy(status = if (ok) "completed" else "failed", summary = summary) else it
+                                    }
+                                    return@ChatWorkspaceScreen
+                                }
+                                isStreaming = true
+                                streamingStatus = "Retrying task..."
+                                agentGoals = agentGoals.map {
+                                    if (it.id == goalId) it.copy(status = "running", summary = "Observing screen...") else it
+                                }
+                                streamJob = scope.launch {
+                                    try {
+                                        val geminiKey = keyStorage.readApiKeyForTest(AiProvider.GEMINI)
+                                        val loopRes = screenRunner.runGoal(
+                                            serverUrl = activeServerUrl,
+                                            goal = targetGoal,
+                                            maxSteps = 8,
+                                            memoryContext = localMemoryStore.buildContextSnippet(),
+                                            apiKeyOverride = geminiKey,
+                                            provider = selectedModel?.provider,
+                                            model = selectedModel?.id,
+                                            onStep = { update ->
+                                                streamingStatus = "Step ${update.stepNumber} · ${update.phase}: ${update.detail}"
+                                                agentGoals = agentGoals.map { entry ->
+                                                    if (entry.id == goalId) {
+                                                        entry.copy(
+                                                            status = when (update.phase.lowercase()) {
+                                                                "done" -> "completed"
+                                                                "failed", "stopped" -> "failed"
+                                                                else -> "running"
+                                                            },
+                                                            summary = "${update.phase}: ${update.detail}"
+                                                        )
+                                                    } else entry
+                                                }
+                                            },
+                                            requestConfirm = { prompt, reason ->
+                                                val deferred = kotlinx.coroutines.CompletableDeferred<Boolean>()
+                                                pendingAgentConfirm = Triple(prompt, reason, deferred)
+                                                try {
+                                                    deferred.await()
+                                                } finally {
+                                                    pendingAgentConfirm = null
+                                                }
+                                            }
+                                        )
+                                        agentGoals = agentGoals.map { entry ->
+                                            if (entry.id == goalId) {
+                                                entry.copy(status = if (loopRes.completed) "completed" else "failed", summary = loopRes.summary)
+                                            } else entry
+                                        }
+                                    } finally {
+                                        pendingAgentConfirm?.third?.complete(false)
+                                        pendingAgentConfirm = null
+                                        streamingStatus = null
+                                        isStreaming = false
+                                        streamJob = null
+                                    }
+                                }
+                                return@ChatWorkspaceScreen
+                            }
                             scope.launch {
                                 isStreaming = true
-                                api.replanGoal(activeServerUrl, goalId).onFailure { workspaceError = it.message }
-                                api.fetchGoals(activeServerUrl).onSuccess { agentGoals = it }
-                                isStreaming = false
+                                try {
+                                    api.replanGoal(activeServerUrl, goalId).onFailure { workspaceError = it.message }
+                                    api.fetchGoals(activeServerUrl).onSuccess { remote ->
+                                        val locals = agentGoals.filter { it.id.startsWith("local_") || it.id.startsWith("loop_") }
+                                        agentGoals = locals + remote
+                                    }
+                                } finally {
+                                    isStreaming = false
+                                }
                             }
                         },
                         onAttachFileContent = { fileName, content ->
                             if (isStreaming) return@ChatWorkspaceScreen
-                            scope.launch {
-                                workspaceError = null
-                                isStreaming = true
-                                streamingText = ""
-                                streamingStatus = "Analyzing $fileName..."
-                                val modelId = selectedModel?.id
-                                val providerId = selectedModel?.provider
-                                val convId = activeConversationId ?: run {
-                                    val created = localConvStore.createConversation("File: $fileName".take(40), modelId.orEmpty())
-                                    activeConversationId = created.id
-                                    refreshConversations()
-                                    created.id
-                                }
-                                chatMessages = chatMessages + AgentChatEntry(role = "user", content = "Analyze attached file: $fileName")
-                                if (convId.startsWith("local_")) {
-                                    localConvStore.saveMessages(convId, chatMessages, modelId)
-                                }
-                                val geminiKey = keyStorage.readApiKeyForTest(AiProvider.GEMINI)
-                                api.streamChat(
-                                    serverUrl = activeServerUrl,
-                                    message = "Analyze and summarize the attached file $fileName.",
-                                    geminiApiKey = geminiKey,
-                                    provider = providerId,
-                                    model = modelId,
-                                    fileName = fileName,
-                                    fileContent = content,
-                                    onStatus = { streamingStatus = it },
-                                    onDelta = { streamingText += it }
-                                ).onSuccess { reply ->
-                                    chatMessages = chatMessages + AgentChatEntry(role = "assistant", content = reply, mode = providerId ?: "demo")
+                            isStreaming = true
+                            streamingText = ""
+                            streamingStatus = "Analyzing $fileName..."
+                            streamJob = scope.launch {
+                                try {
+                                    workspaceError = null
+                                    val modelId = selectedModel?.id
+                                    val providerId = selectedModel?.provider
+                                    val convId = activeConversationId ?: run {
+                                        val created = localConvStore.createConversation("File: $fileName".take(40), modelId.orEmpty())
+                                        activeConversationId = created.id
+                                        refreshConversations()
+                                        created.id
+                                    }
+                                    chatMessages = chatMessages + AgentChatEntry(role = "user", content = "Analyze attached file: $fileName")
                                     if (convId.startsWith("local_")) {
                                         localConvStore.saveMessages(convId, chatMessages, modelId)
-                                        refreshConversations()
                                     }
-                                }.onFailure { workspaceError = it.message }
-                                streamingText = ""
-                                streamingStatus = null
-                                isStreaming = false
+                                    val geminiKey = keyStorage.readApiKeyForTest(AiProvider.GEMINI)
+                                    var resolvedMode = providerId ?: "demo"
+                                    val localExecNotes = mutableListOf<String>()
+                                    api.streamChat(
+                                        serverUrl = activeServerUrl,
+                                        message = "Analyze and summarize the attached file $fileName.",
+                                        geminiApiKey = geminiKey,
+                                        provider = providerId,
+                                        model = modelId,
+                                        fileName = fileName,
+                                        fileContent = content,
+                                        memoryContext = localMemoryStore.buildContextSnippet(),
+                                        onStatus = { streamingStatus = it },
+                                        onDelta = { streamingText += it },
+                                        onModeResolved = { m -> resolvedMode = m },
+                                        onDeviceAction = { cmdId, actType, actPayload ->
+                                            val execRes = deviceExecutor.execute(cmdId, actType, actPayload)
+                                            val ok = execRes.optBoolean("ok", false)
+                                            val msg = if (ok) execRes.optString("message") else execRes.optString("error").ifBlank { execRes.optString("message") }
+                                            if (msg.isNotBlank()) localExecNotes.add(msg)
+                                        }
+                                    ).onSuccess { reply ->
+                                        val finalReply = if (localExecNotes.isNotEmpty()) localExecNotes.joinToString("\n") else reply
+                                        chatMessages = chatMessages + AgentChatEntry(role = "assistant", content = finalReply, mode = resolvedMode)
+                                        if (autoSpeak && finalReply.isNotBlank()) ttsHelper.speak(finalReply)
+                                        if (convId.startsWith("local_")) {
+                                            localConvStore.saveMessages(convId, chatMessages, modelId)
+                                            refreshConversations()
+                                        }
+                                    }.onFailure { err ->
+                                        if (err !is kotlinx.coroutines.CancellationException) {
+                                            workspaceError = err.message ?: "Failed to analyze file."
+                                        }
+                                    }
+                                } finally {
+                                    streamingText = ""
+                                    streamingStatus = null
+                                    isStreaming = false
+                                    streamJob = null
+                                }
                             }
                         },
                         onAttachImageBase64 = { b64, mime ->
-                            scope.launch {
-                                workspaceError = null
-                                chatMessages = chatMessages + AgentChatEntry(role = "user", content = "[Image attached: $mime]")
-                                isStreaming = true
-                                api.analyzeImage(activeServerUrl, b64, mime, "Describe this image")
-                                    .onSuccess { msg ->
-                                        chatMessages = chatMessages + AgentChatEntry(role = "assistant", content = msg, mode = "vision")
+                            if (isStreaming) return@ChatWorkspaceScreen
+                            isStreaming = true
+                            streamingStatus = "Analyzing image..."
+                            streamJob = scope.launch {
+                                try {
+                                    workspaceError = null
+                                    val modelId = selectedModel?.id
+                                    val convId = activeConversationId ?: run {
+                                        val created = localConvStore.createConversation("Image Analysis", modelId.orEmpty())
+                                        activeConversationId = created.id
+                                        refreshConversations()
+                                        created.id
                                     }
-                                    .onFailure { workspaceError = it.message }
-                                isStreaming = false
+                                    chatMessages = chatMessages + AgentChatEntry(role = "user", content = "[Image attached: $mime]")
+                                    if (convId.startsWith("local_")) {
+                                        localConvStore.saveMessages(convId, chatMessages, modelId)
+                                    }
+                                    val geminiKey = keyStorage.readApiKeyForTest(AiProvider.GEMINI)
+                                    api.analyzeImage(activeServerUrl, b64, mime, "Describe this image clearly and concisely.", geminiKey)
+                                        .onSuccess { msg ->
+                                            chatMessages = chatMessages + AgentChatEntry(role = "assistant", content = msg, mode = "vision")
+                                            if (autoSpeak && msg.isNotBlank()) ttsHelper.speak(msg)
+                                            if (convId.startsWith("local_")) {
+                                                localConvStore.saveMessages(convId, chatMessages, modelId)
+                                                refreshConversations()
+                                            }
+                                        }
+                                        .onFailure { err ->
+                                            if (err !is kotlinx.coroutines.CancellationException) {
+                                                workspaceError = err.message ?: "Failed to analyze image."
+                                            }
+                                        }
+                                } finally {
+                                    streamingStatus = null
+                                    isStreaming = false
+                                    streamJob = null
+                                }
                             }
                         },
                         screenUseArmed = com.jarvis.companion.agent.JarvisAccessibilityService.isArmed(),
@@ -963,7 +1125,12 @@ fun JarvisCompanionApp() {
                             darkTheme = darkTheme,
                             onToggleTheme = { darkTheme = !darkTheme },
                             reduceMotion = reduceMotion,
-                            onToggleReduceMotion = { reduceMotion = !reduceMotion }
+                            onToggleReduceMotion = { reduceMotion = !reduceMotion },
+                            autoSpeak = autoSpeak,
+                            onToggleAutoSpeak = {
+                                autoSpeak = !autoSpeak
+                                if (!autoSpeak) ttsHelper.stop()
+                            }
                         )
                     }
 

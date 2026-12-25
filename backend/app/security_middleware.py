@@ -160,7 +160,7 @@ class PublicSecurityMiddleware(BaseHTTPMiddleware):
 
         # Enforce daily free AI message cap on chat requests unless user supplied their own key
         has_byok = bool((request.headers.get("x-gemini-api-key") or "").strip())
-        is_chat_post = request.method == "POST" and request.url.path in ("/api/chat", "/api/chat/stream")
+        is_chat_post = request.method == "POST" and request.url.path in ("/api/chat", "/api/chat/stream", "/api/agent/step", "/api/vision/analyze")
         if is_chat_post and not has_byok:
             q_ok, quota_remaining = self.daily_quota.consume(client)
             if not q_ok:

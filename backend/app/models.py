@@ -12,6 +12,7 @@ RiskLevel = Literal["LOW", "MEDIUM", "HIGH"]
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=8000)
     file_context: dict[str, Any] | None = None
+    memory_context: str | None = Field(default=None, max_length=4000)
     provider: str | None = Field(default=None, max_length=40)
     model: str | None = Field(default=None, max_length=120)
 

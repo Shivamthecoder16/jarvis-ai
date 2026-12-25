@@ -35,6 +35,7 @@ class ReasoningEngine:
         api_key_override: str | None = None,
         provider_override: str | None = None,
         model_override: str | None = None,
+        memory_context: str | None = None,
     ) -> dict[str, Any]:
         requested_provider = (
             (provider_override or "").strip().lower()
@@ -68,6 +69,7 @@ class ReasoningEngine:
                 prior_messages=prior_messages,
                 file_context=file_context,
                 timezone=timezone,
+                extra_memory_context=memory_context,
             )
 
         return self._handle_with_demo_mode(
@@ -86,8 +88,11 @@ class ReasoningEngine:
                 out.append({"role": role, "content": item.get("content", "")})
         return out
 
-    def _build_system_prompt(self, timezone: str) -> str:
+    def _build_system_prompt(self, timezone: str, extra_memory_context: str | None = None) -> str:
         memory_ctx = self.memory.build_context_snippet()
+        extra = (extra_memory_context or "").strip()
+        if extra:
+            memory_ctx = f"{memory_ctx}\n\nDevice Memories:\n{extra[:2000]}" if memory_ctx else extra[:2000]
         return (
             "You are JARVIS, a capable, honest personal autonomous AI assistant.\n"
             f"Default user timezone: {timezone}.\n"
@@ -109,6 +114,7 @@ class ReasoningEngine:
         prior_messages: list[dict[str, Any]],
         file_context: dict[str, Any] | None,
         timezone: str,
+        extra_memory_context: str | None = None,
     ) -> dict[str, Any]:
         run_id = self.executor.create_run(
             user_input=user_message,
@@ -117,7 +123,7 @@ class ReasoningEngine:
             plan=[],
         )
 
-        system_prompt = self._build_system_prompt(timezone)
+        system_prompt = self._build_system_prompt(timezone, extra_memory_context=extra_memory_context)
         tool_schemas = self.executor.registry.export_tools_for_provider(provider.name)
 
         user_content = user_message

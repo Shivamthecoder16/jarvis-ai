@@ -353,6 +353,7 @@ class JarvisApiClient(
         model: String? = null,
         fileName: String? = null,
         fileContent: String? = null,
+        memoryContext: String? = null,
         onStatus: (String) -> Unit = {},
         onDelta: (String) -> Unit = {},
         onModeResolved: (String) -> Unit = {},
@@ -363,6 +364,7 @@ class JarvisApiClient(
             val payload = JSONObject().put("message", message)
             if (!provider.isNullOrBlank()) payload.put("provider", provider.trim())
             if (!model.isNullOrBlank()) payload.put("model", model.trim())
+            if (!memoryContext.isNullOrBlank()) payload.put("memory_context", memoryContext.take(4000))
             if (!fileName.isNullOrBlank() && !fileContent.isNullOrBlank()) {
                 payload.put(
                     "file_context",
@@ -550,7 +552,8 @@ class JarvisApiClient(
         serverUrl: String,
         imageBase64: String,
         mimeType: String,
-        prompt: String
+        prompt: String,
+        geminiApiKey: String? = null
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val base = normalizeHttpsUrl(serverUrl)
@@ -558,10 +561,13 @@ class JarvisApiClient(
                 .put("image_base64", imageBase64)
                 .put("mime_type", mimeType)
                 .put("prompt", prompt)
-            val req = Request.Builder()
+            val reqBuilder = Request.Builder()
                 .url("$base/api/vision/analyze")
                 .post(payload.toString().toRequestBody(jsonMedia))
-                .build()
+            if (!geminiApiKey.isNullOrBlank()) {
+                reqBuilder.header("X-Gemini-API-Key", geminiApiKey.trim())
+            }
+            val req = reqBuilder.build()
             client.newCall(req).execute().use { resp ->
                 val body = resp.body?.string().orEmpty()
                 val json = runCatching { JSONObject(body) }.getOrNull()
