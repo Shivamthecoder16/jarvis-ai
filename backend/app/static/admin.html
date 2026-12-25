@@ -123,9 +123,10 @@
       <label for="password">Password</label>
       <input id="password" type="password" autocomplete="current-password" required placeholder="••••••••" />
       <div id="bootstrap-box" style="display:none;margin-top:14px;padding:12px;border-radius:12px;border:1px solid rgba(56,217,245,0.35);background:rgba(56,217,245,0.08);font-size:12.5px;color:#cffafe;">
-        No admin account exists yet. After signing in (or registering), you can promote your account once.
-        <input id="bootstrap-token" type="password" placeholder="Optional bootstrap token" style="margin-top:8px;" />
-        <button type="button" class="btn btn-sm" id="btn-bootstrap" style="margin-top:8px;width:100%;">Claim First Admin</button>
+        <strong>First-time setup:</strong> No admin account exists yet. Enter your email, a password (8+ characters), and optional name, then click below.
+        <input id="display-name" type="text" placeholder="Your name (optional)" style="margin-top:8px;" />
+        <input id="bootstrap-token" type="password" placeholder="Optional bootstrap token (leave blank if unset)" style="margin-top:8px;" />
+        <button type="button" class="btn btn-sm" id="btn-bootstrap" style="margin-top:8px;width:100%;">Create &amp; Claim First Admin</button>
       </div>
       <button type="submit" class="btn" style="width:100%;margin-top:18px;">Sign In</button>
       <div id="login-msg" class="msg"></div>
@@ -239,13 +240,29 @@
 
   $("btn-bootstrap").addEventListener("click", async () => {
     $("login-msg").textContent = "";
+    const email = $("email").value.trim();
+    const password = $("password").value;
+    const displayName = ($("display-name") ? $("display-name").value.trim() : "") || "Admin";
+    if (!email || !password) {
+      $("login-msg").textContent = "Please enter your email and password first.";
+      return;
+    }
     try {
       if (!token) {
-        const res = await api("/api/auth/login", {
-          method: "POST",
-          body: JSON.stringify({ email: $("email").value.trim(), password: $("password").value })
-        });
+        let res;
+        try {
+          res = await api("/api/auth/login", {
+            method: "POST",
+            body: JSON.stringify({ email, password })
+          });
+        } catch (_) {
+          res = await api("/api/auth/register", {
+            method: "POST",
+            body: JSON.stringify({ email, password, display_name: displayName })
+          });
+        }
         token = res.access_token || res.token || (res.session && (res.session.access_token || res.session.token)) || "";
+        if (!token) throw new Error("Account created, but no session token was returned.");
         sessionStorage.setItem(TOKEN_KEY, token);
       }
       await api("/api/admin/bootstrap", {
