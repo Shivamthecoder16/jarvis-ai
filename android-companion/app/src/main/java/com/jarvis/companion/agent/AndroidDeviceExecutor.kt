@@ -401,7 +401,7 @@ class AndroidDeviceExecutor(private val context: Context) {
      */
     fun tryHandleLocalUserAction(rawText: String): JSONObject? {
         val text = rawText.trim()
-        if (text.length > 60) return null
+        if (text.length > 140) return null
         val stripped = text.lowercase()
             .trimEnd('.', '!', '?')
             .replace(Regex("^(?:(?:hey|hi|ok|okay)\\s+)?jarvis[,\\s]+"), "")
@@ -418,17 +418,55 @@ class AndroidDeviceExecutor(private val context: Context) {
             return handleGlobalNav(cmdId, "back")
         }
 
+        // Direct YouTube search (instant, zero pairing, works with or without Accessibility)
+        val ytMatch = Regex("^(?:open|launch|start)?\\s*(?:youtube|yt)\\s+(?:and\\s+|then\\s+)?search(?:\\s+for)?\\s+(.+)$").find(low)
+            ?: Regex("^search\\s+(?:youtube|yt)\\s+(?:for\\s+)?(.+)$").find(low)
+            ?: Regex("^search\\s+(?:for\\s+)?(.+?)\\s+on\\s+(?:youtube|yt)$").find(low)
+        if (ytMatch != null) {
+            val query = ytMatch.groupValues[1].trim()
+            if (query.isNotEmpty()) {
+                return handleOpenSearchUrl(
+                    cmdId,
+                    "https://www.youtube.com/results?search_query=${Uri.encode(query)}",
+                    appName = "YouTube",
+                    preferredPackage = "com.google.android.youtube",
+                    query = query
+                )
+            }
+        }
+
+        // Direct Google / Chrome search
+        val googleMatch = Regex("^(?:open|launch|start)?\\s*(?:google|chrome|goggle)\\s+(?:and\\s+|then\\s+)?search(?:\\s+for)?\\s+(.+)$").find(low)
+            ?: Regex("^search\\s+(?:google|chrome)\\s+(?:for\\s+)?(.+)$").find(low)
+            ?: Regex("^search\\s+(?:for\\s+)?(.+?)\\s+on\\s+(?:google|chrome)$").find(low)
+        if (googleMatch != null) {
+            val query = googleMatch.groupValues[1].trim()
+            if (query.isNotEmpty()) {
+                return handleOpenSearchUrl(
+                    cmdId,
+                    "https://www.google.com/search?q=${Uri.encode(query)}",
+                    appName = "Google Search",
+                    preferredPackage = "com.android.chrome",
+                    query = query
+                )
+            }
+        }
+
         // Safe local dialer support (ACTION_DIAL opens the Phone app; user confirms before placing a call)
         if (low == "call" || low == "dial" || low == "phone") {
             return handleOpenDialer(cmdId, "")
         }
         val callMatch = Regex("^(?:call|dial|phone)\\s+(.+)$").find(low)
-        if (callMatch != null) {
+        if (callMatch != null && !Regex("\\b(?:and|then)\\b").containsMatchIn(callMatch.groupValues[1])) {
             return handleOpenDialer(cmdId, callMatch.groupValues[1].trim())
         }
 
         val match = Regex("^(?:open|launch|start|show)\\s+(?:the\\s+)?(?:my\\s+)?(.+?)(?:\\s+app)?$").find(low) ?: return null
         var target = match.groupValues[1].trim()
+        // Never treat multi-step instructions as a single app name — hand off to ScreenAgentRunner
+        if (Regex("\\b(?:and|then|search|type|tap|click|scroll|play|send|message|find|reply)\\b").containsMatchIn(target)) {
+            return null
+        }
         if (target.isEmpty() || target in setOf("it", "that", "this", "a", "an", "file", "link", "url")) {
             return null
         }
@@ -475,6 +513,41 @@ class AndroidDeviceExecutor(private val context: Context) {
             payload.put("package_name", "com.android.chrome").put("package", "com.android.chrome").put("app_name", "Chrome")
         }
         return execute(cmdId, "launch_app", payload)
+    }
+
+    private fun handleOpenSearchUrl(
+        commandId: String,
+        url: String,
+        appName: String,
+        preferredPackage: String,
+        query: String
+    ): JSONObject {
+        return runCatching {
+            val uri = Uri.parse(url)
+            val targeted = Intent(Intent.ACTION_VIEW, uri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (preferredPackage.isNotBlank()) {
+                    setPackage(preferredPackage)
+                }
+            }
+            val startedTargeted = runCatching {
+                context.startActivity(targeted)
+                true
+            }.getOrDefault(false)
+            if (!startedTargeted) {
+                val fallback = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(fallback)
+            }
+            val msg = "Searching $appName for \"$query\"."
+            AgentDiagnosticsLog.record("android_execution_result", true, msg, commandId)
+            result(commandId, "launched", true, appName, preferredPackage, msg)
+        }.getOrElse {
+            result(
+                commandId, "failed", false, appName, preferredPackage,
+                "Could not open $appName search for \"$query\".",
+                error = "${it.javaClass.simpleName}: ${it.message}"
+            )
+        }
     }
 
     private fun handleOpenDialer(commandId: String, target: String): JSONObject {
