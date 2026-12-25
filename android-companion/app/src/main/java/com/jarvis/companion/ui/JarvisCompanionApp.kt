@@ -216,13 +216,7 @@ fun JarvisCompanionApp() {
         refreshModels()
         refreshMessagesAndGoals()
         refreshConversations("")
-        val creds = credentials
-        if (creds != null) {
-            wsManager.connect(creds)
-            api.fetchMyDevice(creds).onSuccess { deviceInfo = it }
-        } else {
-            wsManager.disconnect()
-        }
+        wsManager.disconnect()
     }
 
     val sidebarContent: @Composable (closeIfPhone: () -> Unit) -> Unit = { closeIfPhone ->

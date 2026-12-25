@@ -165,15 +165,6 @@ fun SettingsScreen(
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    if (onOpenDevices != null) {
-                        OutlinedButton(
-                            onClick = onOpenDevices,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth().height(46.dp)
-                        ) {
-                            Text("Connected Devices")
-                        }
-                    }
                     if (onOpenDiagnostics != null) {
                         OutlinedButton(
                             onClick = onOpenDiagnostics,
@@ -182,23 +173,6 @@ fun SettingsScreen(
                         ) {
                             Text("Agent Diagnostics")
                         }
-                    }
-                    if (onOpenManualPairing != null) {
-                        OutlinedButton(
-                            onClick = onOpenManualPairing,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth().height(46.dp)
-                        ) {
-                            Text("Link Another Device")
-                        }
-                    }
-                    Button(
-                        onClick = onUnpair,
-                        colors = ButtonDefaults.buttonColors(containerColor = JarvisRose),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().height(46.dp)
-                    ) {
-                        Text("Reset Device Link")
                     }
                 }
             }
