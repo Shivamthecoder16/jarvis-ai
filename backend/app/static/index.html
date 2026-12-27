@@ -59,12 +59,28 @@
       justify-content: center;
       gap: 10px;
     }
+    .eyes-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      will-change: transform;
+      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
     .eye {
       width: 7px;
       height: 18px;
       border-radius: 999px;
       background: linear-gradient(180deg, #ffffff, #ccf0ff);
       box-shadow: 0 0 10px rgba(56, 189, 248, 0.75);
+      transform-origin: center;
+      transition: transform 0.12s ease-in-out;
+    }
+    .eye.blink {
+      transform: scaleY(0.12);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .eyes-wrap, .eye { transition: none; }
     }
     .status {
       display: inline-flex;
@@ -144,8 +160,10 @@
 <body>
   <main class="card">
     <div class="orb" aria-hidden="true">
-      <span class="eye"></span>
-      <span class="eye"></span>
+      <div class="eyes-wrap" id="eyes">
+        <span class="eye"></span>
+        <span class="eye"></span>
+      </div>
     </div>
     <div class="status"><span id="dot" class="dot"></span><span id="label">Checking API status…</span></div>
     <h1>JARVIS AI</h1>
@@ -174,6 +192,51 @@
         document.getElementById('dot').classList.add('err');
         document.getElementById('label').textContent = 'API Unavailable';
       });
+
+    // Organic AI eye motion: glances left/right/random + natural blinks
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const eyesWrap = document.getElementById('eyes');
+      const eyeEls = eyesWrap.querySelectorAll('.eye');
+      const poses = [
+        [0, 0],
+        [-10, 0],
+        [10, 0],
+        [-7, -4],
+        [7, -4],
+        [-6, 4],
+        [6, 4],
+        [0, -3],
+        [0, 0]
+      ];
+      let lastIdx = 0;
+
+      function glance() {
+        let idx = Math.floor(Math.random() * poses.length);
+        if (idx === lastIdx) idx = (idx + 1) % poses.length;
+        lastIdx = idx;
+        const [x, y] = poses[idx];
+        eyesWrap.style.transform = `translate(${x}px, ${y}px)`;
+        const nextDelay = 1200 + Math.random() * 2000;
+        setTimeout(glance, nextDelay);
+      }
+
+      function blink(doubleLeft = 0) {
+        eyeEls.forEach(e => e.classList.add('blink'));
+        setTimeout(() => {
+          eyeEls.forEach(e => e.classList.remove('blink'));
+          if (doubleLeft > 0) {
+            setTimeout(() => blink(doubleLeft - 1), 160);
+          } else {
+            const nextBlink = 2800 + Math.random() * 3400;
+            const doDouble = Math.random() < 0.22 ? 1 : 0;
+            setTimeout(() => blink(doDouble), nextBlink);
+          }
+        }, 125);
+      }
+
+      setTimeout(glance, 900);
+      setTimeout(() => blink(0), 2200);
+    }
   </script>
 </body>
 </html>
