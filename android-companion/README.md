@@ -1,24 +1,47 @@
-# JARVIS Companion (Android 14 / realme Pad 2)
+# JARVIS Companion (Android)
 
-Native **Kotlin + Jetpack Compose + Material 3** companion app for JARVIS AI (Phase 1A + 1B).
+Native **Kotlin + Jetpack Compose + Material 3** Android companion app for **JARVIS AI** (Android 10+, phones & tablets including realme Pad 2).
 
-## Security Scope (Phase 1A + 1B)
-- **ONLY** `INTERNET` and `ACCESS_NETWORK_STATE` permissions.
-- Enforces **HTTPS / WSS** (`usesCleartextTraffic="false"`).
-- Stores paired device tokens in **EncryptedSharedPreferences** backed by **Android Keystore (`AES256_GCM`)**.
-- `allowBackup="false"` prevents token leakage to cloud backups.
-- Zero server secrets or AI API keys in the APK.
-- **No** `AccessibilityService`, screen capture, or device-control actions.
+## Features
 
-## Screens
-1. **Welcome** — Security boundaries and pairing entry.
-2. **Pair Device** — HTTPS backend URL + one-time 8-char code + device display name.
-3. **Connection Dashboard** — Live WebSocket state, heartbeat telemetry, manual heartbeat/reconnect, token verification.
-4. **Device Information** — Hardware details and server binding status.
-5. **Settings** — Heartbeat interval slider, auto-reconnect toggle, and **Revoke & Unpair**.
+- **Liquid Glass UI**: Translucent glass surfaces, animated flowing aurora ribbons, Dark/Light mode, and Reduce Motion mode.
+- **Floating Glowing `Ask JARVIS` Overlay**: Bottom rounded pill bar (`+` | `Ask JARVIS` | Mic | Live/Send) with animated purple → magenta → blue → cyan glow floating over any app.
+- **Universal Assistant Activation**:
+  - **Default Digital Assistant** (`VoiceInteractionService`, `VoiceInteractionSessionService`, `RecognitionService`)
+  - **Long-Press Home** (3-button navigation) & **Corner-Swipe Gesture** (gesture navigation)
+  - **Quick Settings Tile** (`Ask JARVIS`) with live active/inactive state
+  - **Accessibility Shortcut** (optional system button/volume shortcut)
+  - **Floating Activation Bubble** (optional draggable edge-snapping orb)
+  - **Power Button Compatibility** (honest OEM detection — only works when allowed by the manufacturer)
+- **Screen Intelligence**: Official one-shot `MediaProjection` capture with **Rectangle, Circle, and Freeform** selection, text + voice input, real **Gemini Vision** analysis, and follow-up chat.
+- **Chat Mode & Agent Mode**: Streaming SSE responses, direct Android intents (app launch, YouTube/Google search), **Observe → Think → Act → Verify** screen-control loop, **Speak Replies** TTS toggle, **Projects**, and **Local Memories**.
+- **Assistant Setup & Diagnostics**: Plain-English onboarding, device/OEM compatibility detection, permission overview, activation testing, and troubleshooting tips.
 
-## Build an APK Without a PC (GitHub Actions)
-1. Upload `/home/antigravity/jarvis-ai` to a GitHub repository.
-2. Place `.github/workflows/build-android.yml` at the **repository root** (`.github/workflows/build-android.yml`).
-3. Open the **Actions** tab on GitHub → run **Build JARVIS Companion APK**.
-4. Download `jarvis-companion-debug-apk` from the workflow artifacts on your realme Pad 2, unzip it, and install `app-debug.apk`.
+## Permissions & Privacy
+
+Each permission is requested only when you enable its feature:
+
+| Permission | Purpose |
+| --- | --- |
+| `INTERNET`, `ACCESS_NETWORK_STATE` | Communicate with the JARVIS backend over HTTPS |
+| `RECORD_AUDIO` | Optional voice input when tapping the Mic button |
+| `SYSTEM_ALERT_WINDOW` | Optional user-enabled Floating Activation Bubble |
+| `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_SPECIAL_USE` | Keeps the optional Floating Bubble running with a visible notification and Hide action |
+| `FOREGROUND_SERVICE_MEDIA_PROJECTION` | Official one-shot Screen Intelligence capture (requires Android consent dialog every session) |
+| `POST_NOTIFICATIONS` | Visible foreground indicators with instant **Stop** / **Hide** actions |
+| `BIND_ACCESSIBILITY_SERVICE` | Optional user-enabled Accessibility Shortcut & armed Agent Mode actions (never auto-enabled; blocks banking, UPI, OTP, and password screens) |
+
+Security guarantees:
+- Enforces **HTTPS** (`usesCleartextTraffic="false"`).
+- Stores credentials/keys in **EncryptedSharedPreferences** backed by **Android Keystore (`AES256_GCM`)**.
+- `allowBackup="false"` prevents credential leakage to cloud backups.
+- Zero server secrets or hardcoded AI API keys in the APK.
+
+## Builds & Versioned Releases
+
+GitHub Actions (`.github/workflows/build-android.yml`) automatically runs on every push to `main` touching `android-companion/`:
+1. Runs JUnit unit tests (`testDebugUnitTest`).
+2. Builds a **signed, R8-optimized release APK** (`assembleRelease`).
+3. Publishes a new permanent versioned release (`v1.0.<run_number>`) on **[GitHub Releases](https://github.com/Shivamthecoder16/jarvis-ai/releases)** without overwriting older versions.
+
+For OEM compatibility notes and a real-device testing checklist, see [`docs/UNIVERSAL_ASSISTANT_ACTIVATION.md`](../docs/UNIVERSAL_ASSISTANT_ACTIVATION.md).
