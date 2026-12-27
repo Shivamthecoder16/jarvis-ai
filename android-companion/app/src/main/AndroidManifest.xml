@@ -6,6 +6,13 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Universal Assistant Activation permissions (requested only when user enables each feature) -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- Android 11-14 package visibility: required so PackageManager can discover & launch installed apps -->
     <queries>
         <intent>
@@ -43,7 +50,51 @@
             </intent-filter>
         </activity>
 
-        <!-- Phase 4: Optional user-enabled AccessibilityService (off by default, blocked on banking/OTP/password apps) -->
+        <!-- Screen Intelligence overlay (handles ACTION_ASSIST, Quick Tile, Bubble, Accessibility Shortcut, VoiceInteractionSession) -->
+        <activity
+            android:name=".screenintel.ScreenIntelligenceActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/Theme.JarvisCompanion.Translucent"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- Official Android Default Digital Assistant (VoiceInteractionService stack) -->
+        <service
+            android:name=".assistant.JarvisVoiceInteractionService"
+            android:exported="true"
+            android:label="@string/voice_interaction_service_label"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/jarvis_voice_interaction" />
+        </service>
+
+        <service
+            android:name=".assistant.JarvisVoiceInteractionSessionService"
+            android:exported="false"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+
+        <service
+            android:name=".assistant.JarvisRecognitionService"
+            android:exported="true"
+            android:label="@string/voice_interaction_service_label">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+
+        <!-- Optional user-enabled AccessibilityService (off by default, blocked on banking/OTP/password apps) -->
         <service
             android:name=".agent.JarvisAccessibilityService"
             android:exported="false"
@@ -56,17 +107,33 @@
                 android:resource="@xml/jarvis_accessibility_service" />
         </service>
 
-        <!-- Quick Settings Tile for one-tap launch -->
+        <!-- Quick Settings Tile for one-tap Screen Intelligence activation -->
         <service
             android:name=".quick.JarvisTileService"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
-            android:label="JARVIS"
+            android:label="@string/quick_tile_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+
+        <!-- Optional user-enabled floating activation bubble (overlay permission required) -->
+        <service
+            android:name=".bubble.FloatingBubbleService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="@string/bubble_fgs_subtype_desc" />
+        </service>
+
+        <!-- Official one-shot MediaProjection foreground service (only runs on explicit user consent) -->
+        <service
+            android:name=".screenintel.ScreenCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
     </application>
 
 </manifest>

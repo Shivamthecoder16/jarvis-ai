@@ -46,6 +46,7 @@ fun SettingsScreen(
     onOpenManualPairing: (() -> Unit)? = null,
     onOpenDevices: (() -> Unit)? = null,
     onOpenDiagnostics: (() -> Unit)? = null,
+    onOpenAssistantActivation: (() -> Unit)? = null,
     darkTheme: Boolean = true,
     onToggleTheme: (() -> Unit)? = null,
     reduceMotion: Boolean = false,
@@ -62,6 +63,41 @@ fun SettingsScreen(
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        if (onOpenAssistantActivation != null) {
+            LiquidGlassSurface(
+                cornerRadius = 20.dp,
+                tintAlpha = 0.60f,
+                borderAlpha = 0.30f,
+                accentGlow = JarvisCyan,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        "Assistant Activation",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        "Set up how you launch JARVIS from anywhere — Default Assistant, Quick Settings tile, Accessibility Shortcut, floating bubble, and Screen Intelligence.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = onOpenAssistantActivation,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = JarvisViolet),
+                        modifier = Modifier.fillMaxWidth().height(46.dp)
+                    ) {
+                        Text("Open Assistant Setup", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+
         if (onToggleTheme != null || onToggleReduceMotion != null) {
             LiquidGlassSurface(
                 cornerRadius = 20.dp,

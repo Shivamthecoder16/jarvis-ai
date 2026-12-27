@@ -4,6 +4,10 @@
 -keep class com.jarvis.companion.MainActivity { *; }
 -keep class com.jarvis.companion.agent.JarvisAccessibilityService { *; }
 -keep class com.jarvis.companion.quick.JarvisTileService { *; }
+-keep class com.jarvis.companion.activation.** { *; }
+-keep class com.jarvis.companion.assistant.** { *; }
+-keep class com.jarvis.companion.bubble.** { *; }
+-keep class com.jarvis.companion.screenintel.** { *; }
 
 # Keep data models
 -keep class com.jarvis.companion.data.** { *; }

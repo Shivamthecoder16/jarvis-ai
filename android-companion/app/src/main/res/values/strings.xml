@@ -1,4 +1,8 @@
 <resources>
     <string name="app_name">JARVIS Companion</string>
-    <string name="accessibility_service_desc">Optional screen inspection for JARVIS Companion. Disabled until you explicitly arm a session; automatically blocks banking, UPI, OTP, and password screens.</string>
+    <string name="accessibility_service_desc">Optional screen inspection and Accessibility Shortcut activation for JARVIS Companion. Never enabled automatically; blocks banking, UPI, OTP, and password screens.</string>
+    <string name="voice_interaction_service_label">JARVIS Assistant</string>
+    <string name="assistant_activation_title">Assistant Activation</string>
+    <string name="quick_tile_label">Ask JARVIS</string>
+    <string name="bubble_fgs_subtype_desc">Optional user-enabled floating assistant activation orb to launch Screen Intelligence on demand.</string>
 </resources>

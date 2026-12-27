@@ -84,6 +84,7 @@ import com.jarvis.companion.ui.screens.AgentChatEntry
 import com.jarvis.companion.ui.screens.AgentDiagnosticsScreen
 import com.jarvis.companion.ui.screens.AgentGoalEntry
 import com.jarvis.companion.ui.screens.ApiKeyManagerScreen
+import com.jarvis.companion.ui.screens.AssistantActivationScreen
 import com.jarvis.companion.ui.screens.ChatWorkspaceScreen
 import com.jarvis.companion.ui.screens.DashboardScreen
 import com.jarvis.companion.ui.screens.DeviceInfoScreen
@@ -100,7 +101,7 @@ import com.jarvis.companion.ui.theme.JarvisViolet
 import kotlinx.coroutines.launch
 
 private enum class SubRoute {
-    WORKSPACE, PROJECTS, MEMORIES, DEVICES, DEVICE_INFO, DIAGNOSTICS, API_KEYS, ACCOUNT, SETTINGS, PAIR
+    WORKSPACE, PROJECTS, MEMORIES, DEVICES, DEVICE_INFO, DIAGNOSTICS, API_KEYS, ACCOUNT, SETTINGS, ACTIVATION, PAIR
 }
 
 @Composable
@@ -416,6 +417,10 @@ fun JarvisCompanionApp() {
                 }
                 SidebarNavRow(Icons.Rounded.Person, accountProfile?.displayName?.ifBlank { "Account" } ?: "Sign In", subRoute == SubRoute.ACCOUNT) {
                     subRoute = SubRoute.ACCOUNT
+                    closeIfPhone()
+                }
+                SidebarNavRow(Icons.Rounded.AutoAwesome, "Assistant Setup", subRoute == SubRoute.ACTIVATION) {
+                    subRoute = SubRoute.ACTIVATION
                     closeIfPhone()
                 }
                 SidebarNavRow(Icons.Rounded.Settings, "Settings", subRoute == SubRoute.SETTINGS) {
@@ -1129,6 +1134,7 @@ fun JarvisCompanionApp() {
                             },
                             onOpenDevices = { subRoute = SubRoute.DEVICES },
                             onOpenDiagnostics = { subRoute = SubRoute.DIAGNOSTICS },
+                            onOpenAssistantActivation = { subRoute = SubRoute.ACTIVATION },
                             darkTheme = darkTheme,
                             onToggleTheme = {
                                 darkTheme = !darkTheme
@@ -1146,6 +1152,10 @@ fun JarvisCompanionApp() {
                                 if (!autoSpeak) ttsHelper.stop()
                             }
                         )
+                    }
+
+                    SubRoute.ACTIVATION -> SubPageScaffold("Assistant Activation", { subRoute = SubRoute.SETTINGS }) {
+                        AssistantActivationScreen()
                     }
 
                     SubRoute.PAIR -> PairDeviceScreen(

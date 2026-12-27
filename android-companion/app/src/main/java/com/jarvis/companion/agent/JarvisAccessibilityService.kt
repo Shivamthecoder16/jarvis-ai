@@ -45,18 +45,47 @@ class JarvisAccessibilityService : AccessibilityService() {
         fun getInstance(): JarvisAccessibilityService? = instanceRef?.get()
     }
 
+    private var shortcutCallback: android.accessibilityservice.AccessibilityButtonController.AccessibilityButtonCallback? = null
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instanceRef = WeakReference(this)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            runCatching {
+                val cb = object : android.accessibilityservice.AccessibilityButtonController.AccessibilityButtonCallback() {
+                    override fun onClicked(controller: android.accessibilityservice.AccessibilityButtonController?) {
+                        com.jarvis.companion.activation.ActivationManager(this@JarvisAccessibilityService)
+                            .activateScreenIntelligence(
+                                source = com.jarvis.companion.activation.ActivationSource.ACCESSIBILITY_SHORTCUT,
+                                method = com.jarvis.companion.activation.ActivationMethod.ACCESSIBILITY_SHORTCUT
+                            )
+                    }
+                }
+                shortcutCallback = cb
+                accessibilityButtonController.registerAccessibilityButtonCallback(cb)
+            }
+        }
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            shortcutCallback?.let { cb ->
+                runCatching { accessibilityButtonController.unregisterAccessibilityButtonCallback(cb) }
+            }
+            shortcutCallback = null
+        }
         instanceRef = null
         userArmed.set(false)
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            shortcutCallback?.let { cb ->
+                runCatching { accessibilityButtonController.unregisterAccessibilityButtonCallback(cb) }
+            }
+            shortcutCallback = null
+        }
         instanceRef = null
         userArmed.set(false)
         super.onDestroy()
