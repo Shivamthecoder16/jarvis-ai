@@ -3,60 +3,165 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>JARVIS AI API</title>
+  <title>JARVIS AI — Personal Autonomous Assistant</title>
   <style>
-    :root { color-scheme: dark; }
+    :root {
+      color-scheme: dark;
+      --bg: #03040a;
+      --surface: rgba(10, 16, 34, 0.72);
+      --border: rgba(165, 180, 252, 0.24);
+      --text: #f8faff;
+      --muted: #9ba8c7;
+      --blue: #2563eb;
+      --indigo: #6366f1;
+      --cyan: #38bdf8;
+      --ok: #34d399;
+      --err: #f87171;
+    }
+    * { box-sizing: border-box; }
     body {
       margin: 0;
       min-height: 100vh;
       display: grid;
       place-items: center;
-      background: #0e0e10;
-      color: #f4f4f5;
+      padding: 24px 16px;
+      background:
+        radial-gradient(62% 52% at 50% 100%, rgba(37, 99, 235, 0.45), transparent 72%),
+        radial-gradient(45% 42% at 15% 96%, rgba(124, 58, 237, 0.32), transparent 70%),
+        radial-gradient(42% 38% at 88% 95%, rgba(56, 189, 248, 0.28), transparent 70%),
+        var(--bg);
+      color: var(--text);
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
     }
-    main {
-      width: min(440px, 90vw);
-      padding: 28px;
-      border-radius: 14px;
-      background: #18181b;
-      border: 1px solid #27272a;
+    .card {
+      width: min(500px, 94vw);
+      padding: 32px 28px;
+      border-radius: 26px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      text-align: center;
     }
-    h1 { margin: 0 0 8px; font-size: 1.35rem; font-weight: 600; }
-    p { margin: 0 0 18px; color: #a1a1aa; font-size: 0.95rem; line-height: 1.5; }
-    .row { display: flex; gap: 10px; flex-wrap: wrap; }
-    a {
-      display: inline-block;
-      padding: 9px 14px;
-      border-radius: 8px;
-      font-size: 0.9rem;
-      text-decoration: none;
-      font-weight: 500;
+    .orb {
+      width: 68px;
+      height: 68px;
+      margin: 0 auto 18px;
+      border-radius: 50%;
+      position: relative;
+      background:
+        radial-gradient(circle at 32% 28%, #1f3a8a, #0a1026 62%, #03050c 100%);
+      border: 1.5px solid rgba(56, 189, 248, 0.55);
+      box-shadow: 0 0 36px rgba(37, 99, 235, 0.48), inset 0 0 18px rgba(56, 189, 248, 0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
     }
-    .primary { background: #f4f4f5; color: #0e0e10; }
-    .secondary { background: #26262b; color: #f4f4f5; }
+    .eye {
+      width: 7px;
+      height: 18px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #ffffff, #ccf0ff);
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.75);
+    }
     .status {
       display: inline-flex;
       align-items: center;
       gap: 7px;
-      margin-bottom: 14px;
-      font-size: 0.85rem;
-      color: #a1a1aa;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 16px;
     }
-    .dot { width: 8px; height: 8px; border-radius: 50%; background: #52525b; }
-    .dot.ok { background: #34d399; }
-    .dot.err { background: #f87171; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; }
+    .dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+    .dot.err { background: var(--err); box-shadow: 0 0 8px var(--err); }
+    h1 {
+      margin: 0 0 10px;
+      font-size: 1.65rem;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+    }
+    p {
+      margin: 0 0 22px;
+      color: var(--muted);
+      font-size: 0.95rem;
+      line-height: 1.55;
+    }
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 18px;
+      border-radius: 14px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      text-decoration: none;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+    .btn:active { transform: scale(0.98); }
+    .primary {
+      background: linear-gradient(135deg, var(--blue), var(--indigo), var(--cyan));
+      color: #ffffff;
+      box-shadow: 0 10px 26px rgba(37, 99, 235, 0.35);
+    }
+    .row {
+      display: flex;
+      gap: 10px;
+    }
+    .secondary {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: var(--text);
+      font-weight: 500;
+    }
+    footer {
+      margin-top: 20px;
+      font-size: 0.78rem;
+      color: #64748b;
+      display: flex;
+      justify-content: center;
+      gap: 14px;
+    }
+    footer a {
+      color: var(--muted);
+      text-decoration: none;
+    }
+    footer a:hover { color: var(--text); }
   </style>
 </head>
 <body>
-  <main>
-    <div class="status"><span id="dot" class="dot"></span><span id="label">Checking API status…</span></div>
-    <h1>JARVIS AI API</h1>
-    <p>Backend server powering the JARVIS Companion Android app. Use the Android app to chat, manage projects, and run Agent Mode.</p>
-    <div class="row">
-      <a class="primary" href="https://github.com/Shivamthecoder16/jarvis-ai/releases/tag/latest" target="_blank" rel="noopener">Download Android App</a>
-      <a class="secondary" href="/api/health">Health JSON</a>
+  <main class="card">
+    <div class="orb" aria-hidden="true">
+      <span class="eye"></span>
+      <span class="eye"></span>
     </div>
+    <div class="status"><span id="dot" class="dot"></span><span id="label">Checking API status…</span></div>
+    <h1>JARVIS AI</h1>
+    <p>Personal autonomous AI assistant created by Shivam. Download the Android app to chat, use Screen Intelligence, and run Agent Mode.</p>
+    <div class="actions">
+      <a class="btn primary" href="https://github.com/Shivamthecoder16/jarvis-ai/releases/latest" target="_blank" rel="noopener">Download Latest Android App</a>
+      <div class="row">
+        <a class="btn secondary" href="https://github.com/Shivamthecoder16/jarvis-ai/releases" target="_blank" rel="noopener">All Versions</a>
+        <a class="btn secondary" href="/api/health">API Health</a>
+      </div>
+    </div>
+    <footer>
+      <a href="/admin">Admin Console</a>
+      <span>·</span>
+      <a href="https://github.com/Shivamthecoder16/jarvis-ai" target="_blank" rel="noopener">GitHub</a>
+    </footer>
   </main>
   <script>
     fetch('/api/health')
