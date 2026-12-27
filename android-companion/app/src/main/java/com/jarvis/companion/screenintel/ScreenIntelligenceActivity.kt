@@ -181,6 +181,7 @@ private fun ScreenIntelligenceContent(
     val keyStorage = remember { ApiKeyStorage(context) }
     val secureStorage = remember { SecureStorage(context) }
     val memoryStore = remember { LocalMemoryStore(context) }
+    val deviceExecutor = remember { com.jarvis.companion.agent.AndroidDeviceExecutor(context.applicationContext) }
     val serverUrl = remember { secureStorage.loadCredentials()?.serverUrl ?: "https://jarvis-ai-api-atws.onrender.com" }
 
     val capturedBitmap by ScreenCaptureService.capturedBitmap.collectAsState()
@@ -263,13 +264,36 @@ private fun ScreenIntelligenceContent(
                         errorText = err.message ?: "Could not analyze screen."
                     }
                 } else {
+                    val localExecNotes = mutableListOf<String>()
+                    var launchedExternal = false
                     api.streamChat(
                         serverUrl = serverUrl,
                         message = question,
                         geminiApiKey = geminiKey,
-                        memoryContext = memoryStore.buildContextSnippet()
+                        memoryContext = memoryStore.buildContextSnippet(),
+                        onDeviceAction = { cmdId, actType, actPayload ->
+                            val execRes = deviceExecutor.execute(cmdId, actType, actPayload)
+                            val ok = execRes.optBoolean("ok", false)
+                            if (ok && (actType.contains("launch") || actType.contains("open") || actType.contains("url") || actType.contains("search"))) {
+                                launchedExternal = true
+                            }
+                            val msg = if (ok) {
+                                execRes.optString("message", "Done on this device.")
+                            } else {
+                                execRes.optString("error").ifBlank { execRes.optString("message", "Could not run on this device.") }
+                            }
+                            if (msg.isNotBlank()) localExecNotes.add(msg)
+                        }
                     ).onSuccess { reply ->
-                        messages = messages + OverlayMessage("assistant", reply)
+                        val finalReply = if (localExecNotes.isNotEmpty()) {
+                            localExecNotes.joinToString("\n")
+                        } else {
+                            reply
+                        }
+                        messages = messages + OverlayMessage("assistant", finalReply)
+                        if (launchedExternal) {
+                            onClose()
+                        }
                     }.onFailure { err ->
                         errorText = err.message ?: "Could not reach JARVIS."
                     }
