@@ -104,6 +104,9 @@ class ReasoningEngine:
             "it is queued for approval and has NOT been executed yet.\n"
             "4. Never claim simulated offline web_research results came from the live internet.\n"
             "5. If a tool fails or fails verification, report it transparently and correct course if possible.\n"
+            "6. If an Android tool result includes 'local_action', the action has been forwarded directly to the "
+            "user's open Android app. Do NOT say their phone or tablet is offline or disconnected, and do not assume "
+            "their device is a tablet — simply say 'device' or confirm you are running the action.\n"
             f"\nPersistent User Memory Context:\n{memory_ctx}"
         )
 

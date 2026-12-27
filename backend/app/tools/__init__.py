@@ -350,13 +350,13 @@ def build_default_registry(
             ToolDefinition(
                 name="launch_app",
                 category="Android",
-                description="Launch an installed Android application on the paired online tablet via JARVIS Companion. Use this whenever the user asks to open or launch an app (e.g. Chrome, WhatsApp, Settings).",
+                description="Launch an installed Android application on the user's Android device via JARVIS. Use this whenever the user asks to open or launch an app (e.g. Chrome, WhatsApp, Settings).",
                 risk_level="LOW",
                 parameters={
                     "package_name": {"type": "string", "required": True, "description": "Android package name (e.g. com.android.chrome, com.whatsapp, com.android.settings)."},
                     "app_name": {"type": "string", "required": False, "description": "Human-readable app name fallback (e.g. Chrome, WhatsApp, Settings)."},
                     "command_id": {"type": "string", "required": False, "description": "Optional unique command ID for tracing/deduplication."},
-                    "device_id": {"type": "string", "required": False, "description": "Optional target paired device ID."},
+                    "device_id": {"type": "string", "required": False, "description": "Optional target device ID."},
                 },
                 handler=_launch_app_handler,
                 tags=["android", "device", "launch"],
@@ -366,12 +366,12 @@ def build_default_registry(
             ToolDefinition(
                 name="open_settings",
                 category="Android",
-                description="Open Android Settings (main, wifi, bluetooth, display, sound, battery, accessibility, or apps) on the paired online tablet.",
+                description="Open Android Settings (main, wifi, bluetooth, display, sound, battery, accessibility, or apps) on the user's Android device.",
                 risk_level="LOW",
                 parameters={
                     "page": {"type": "string", "required": False, "description": "Settings screen: main, wifi, bluetooth, display, sound, battery, accessibility, or apps."},
                     "command_id": {"type": "string", "required": False, "description": "Optional unique command ID."},
-                    "device_id": {"type": "string", "required": False, "description": "Optional target paired device ID."},
+                    "device_id": {"type": "string", "required": False, "description": "Optional target device ID."},
                 },
                 handler=_open_settings_handler,
                 tags=["android", "device", "settings"],
@@ -381,11 +381,11 @@ def build_default_registry(
             ToolDefinition(
                 name="list_apps",
                 category="Android",
-                description="List launchable apps installed on the paired online Android tablet.",
+                description="List launchable apps installed on the user's Android device.",
                 risk_level="LOW",
                 parameters={
                     "command_id": {"type": "string", "required": False, "description": "Optional unique command ID."},
-                    "device_id": {"type": "string", "required": False, "description": "Optional target paired device ID."},
+                    "device_id": {"type": "string", "required": False, "description": "Optional target device ID."},
                 },
                 handler=_list_apps_handler,
                 tags=["android", "device", "read-only"],
@@ -426,7 +426,7 @@ def build_default_registry(
             ToolDefinition(
                 name="android_open_url",
                 category="Android",
-                description="Open any http:// or https:// website in the default browser (e.g. Chrome) on the paired Android tablet.",
+                description="Open any http:// or https:// website in the default browser (e.g. Chrome) on the user's Android device.",
                 risk_level="LOW",
                 parameters={
                     "url": {"type": "string", "required": True, "description": "Full http:// or https:// URL."},
