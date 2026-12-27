@@ -8,6 +8,7 @@
 -keep class com.jarvis.companion.assistant.** { *; }
 -keep class com.jarvis.companion.bubble.** { *; }
 -keep class com.jarvis.companion.screenintel.** { *; }
+-keep class com.jarvis.companion.update.** { *; }
 
 # Keep data models
 -keep class com.jarvis.companion.data.** { *; }

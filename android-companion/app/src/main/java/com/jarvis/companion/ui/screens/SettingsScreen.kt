@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -21,15 +22,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
 import com.jarvis.companion.ui.components.LiquidGlassSurface
+import com.jarvis.companion.ui.theme.JarvisBlue
 import com.jarvis.companion.ui.theme.JarvisCyan
+import com.jarvis.companion.ui.theme.JarvisEmerald
 import com.jarvis.companion.ui.theme.JarvisRose
 import com.jarvis.companion.ui.theme.JarvisViolet
+import com.jarvis.companion.update.AppUpdateChecker
+import com.jarvis.companion.update.ReleaseInfo
+import kotlinx.coroutines.launch
 
 /**
  * Clean Liquid Glass Settings screen designed for everyday users.
@@ -55,6 +66,13 @@ fun SettingsScreen(
     onToggleAutoSpeak: (() -> Unit)? = null
 ) {
     var showAdvanced by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val currentVersion = remember { AppUpdateChecker.getCurrentVersionName(context) }
+    var autoCheckUpdates by remember { mutableStateOf(AppUpdateChecker.isAutoCheckEnabled(context)) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var updateInfo by remember { mutableStateOf<ReleaseInfo?>(null) }
+    var updateError by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier = Modifier
@@ -176,6 +194,134 @@ fun SettingsScreen(
                             Switch(checked = autoSpeak, onCheckedChange = { onToggleAutoSpeak() })
                         }
                     }
+                }
+            }
+        }
+
+        LiquidGlassSurface(
+            cornerRadius = 20.dp,
+            tintAlpha = 0.56f,
+            borderAlpha = 0.26f,
+            accentGlow = JarvisBlue,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "App Updates",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            "Current version: v$currentVersion",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Switch(
+                        checked = autoCheckUpdates,
+                        onCheckedChange = { enabled ->
+                            autoCheckUpdates = enabled
+                            AppUpdateChecker.setAutoCheckEnabled(context, enabled)
+                        }
+                    )
+                }
+                Text(
+                    "Notify automatically when a new APK release is published on GitHub.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+
+                Button(
+                    onClick = {
+                        if (checkingUpdate) return@Button
+                        checkingUpdate = true
+                        updateError = null
+                        scope.launch {
+                            AppUpdateChecker.checkForUpdates(context)
+                                .onSuccess { info ->
+                                    updateInfo = info
+                                    if (info.isUpdateAvailable) {
+                                        AppUpdateChecker.notifyUpdateAvailable(context, info, onlyIfNew = false)
+                                    }
+                                }
+                                .onFailure { err ->
+                                    updateError = err.message ?: "Could not check for updates."
+                                }
+                            checkingUpdate = false
+                        }
+                    },
+                    enabled = !checkingUpdate,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = JarvisViolet),
+                    modifier = Modifier.fillMaxWidth().height(46.dp)
+                ) {
+                    if (checkingUpdate) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Checking...", fontWeight = FontWeight.SemiBold)
+                    } else {
+                        Text("Check for Updates", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                val info = updateInfo
+                if (info != null) {
+                    if (info.isUpdateAvailable) {
+                        Text(
+                            "New update available: ${info.tagName}",
+                            color = JarvisCyan,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (info.notes.isNotBlank()) {
+                            Text(
+                                info.notes.take(220),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                AppUpdateChecker.openReleaseUrl(
+                                    context,
+                                    info.apkDownloadUrl ?: info.releaseUrl
+                                )
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().height(44.dp)
+                        ) {
+                            Text("Download ${info.tagName}", color = JarvisCyan, fontWeight = FontWeight.SemiBold)
+                        }
+                    } else {
+                        Text(
+                            "You're up to date! (Latest: ${info.tagName.ifBlank { "v$currentVersion" }})",
+                            color = JarvisEmerald,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+
+                if (!updateError.isNullOrBlank()) {
+                    Text(
+                        updateError!!,
+                        color = JarvisRose,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
         }

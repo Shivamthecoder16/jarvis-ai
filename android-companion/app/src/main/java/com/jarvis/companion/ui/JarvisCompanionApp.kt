@@ -228,6 +228,17 @@ fun JarvisCompanionApp() {
         wsManager.disconnect()
     }
 
+    LaunchedEffect(Unit) {
+        if (com.jarvis.companion.update.AppUpdateChecker.isAutoCheckEnabled(context)) {
+            com.jarvis.companion.update.AppUpdateChecker.checkForUpdates(context)
+                .onSuccess { info ->
+                    if (info.isUpdateAvailable) {
+                        com.jarvis.companion.update.AppUpdateChecker.notifyUpdateAvailable(context, info, onlyIfNew = true)
+                    }
+                }
+        }
+    }
+
     val sidebarContent: @Composable (closeIfPhone: () -> Unit) -> Unit = { closeIfPhone ->
         LiquidGlassSurface(
             cornerRadius = 24.dp,
