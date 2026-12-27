@@ -50,7 +50,11 @@ class ScreenAgentRunner(
     ): ScreenLoopResult {
         val history = JSONArray()
         val accessibilityEnabled = JarvisAccessibilityService.isServiceEnabled()
+        if (accessibilityEnabled) {
+            JarvisAccessibilityService.arm()
+        }
 
+        try {
         for (step in 0 until maxSteps) {
             if (!coroutineContext.isActive) {
                 return ScreenLoopResult(false, "Stopped by user.", step)
@@ -190,6 +194,11 @@ class ScreenAgentRunner(
             "Reached $maxSteps steps without confirming completion. You can inspect the screen and try a narrower instruction.",
             maxSteps
         )
+        } finally {
+            if (accessibilityEnabled) {
+                JarvisAccessibilityService.emergencyStop()
+            }
+        }
     }
 
     private suspend fun executeAtomicAction(action: String, obj: JSONObject, accessibilityEnabled: Boolean): JSONObject {
