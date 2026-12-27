@@ -115,7 +115,7 @@
       <div><h1>JARVIS</h1><span>Admin Console</span></div>
     </div>
     <p style="font-size:13px;color:var(--muted);line-height:1.5;margin-bottom:8px;">
-      Sign in with an administrator account to monitor users, devices, AI models, agent tasks, and system health.
+      Sign in with an administrator account to monitor users, AI models, agent tasks, and system health.
     </p>
     <form id="login-form">
       <label for="email">Email</label>
@@ -143,7 +143,6 @@
     </div>
     <button class="nav-item active" data-page="overview">Overview</button>
     <button class="nav-item" data-page="users">Users</button>
-    <button class="nav-item" data-page="devices">Devices</button>
     <button class="nav-item" data-page="models">AI Models</button>
     <button class="nav-item" data-page="agents">Agent Monitoring</button>
     <button class="nav-item" data-page="tools">Tool Registry</button>
@@ -300,7 +299,6 @@
     try {
       if (page === "overview") return await renderOverview(c);
       if (page === "users") return await renderUsers(c);
-      if (page === "devices") return await renderDevices(c);
       if (page === "models") return await renderModels(c);
       if (page === "agents") return await renderAgents(c);
       if (page === "tools") return await renderTools(c);
@@ -318,7 +316,6 @@
     c.innerHTML = `
       <div class="grid">
         <div class="glass kpi"><div class="k-label">Total Accounts</div><div class="k-val">${d.total_accounts}</div><div class="k-sub">${d.active_accounts} active</div></div>
-        <div class="glass kpi"><div class="k-label">Paired Devices</div><div class="k-val">${d.paired_devices}</div><div class="k-sub">${d.online_devices} online right now</div></div>
         <div class="glass kpi"><div class="k-label">AI Requests</div><div class="k-val">${d.total_ai_requests}</div><div class="k-sub">${d.total_api_requests} total API calls</div></div>
         <div class="glass kpi"><div class="k-label">Agent Tasks</div><div class="k-val">${d.agent_tasks_completed}</div><div class="k-sub">${d.agent_tasks_failed} failed · ${d.agent_tasks_active} active</div></div>
         <div class="glass kpi"><div class="k-label">Pending Approvals</div><div class="k-val">${d.pending_approvals}</div><div class="k-sub">awaiting user decision</div></div>
@@ -335,35 +332,14 @@
         <td>${esc(u.display_name || "—")}</td>
         <td>${pill(u.role, u.role === "admin" ? "ok" : "")}</td>
         <td>${pill(u.status, statusKind(u.status))}</td>
-        <td>${u.device_count}</td>
         <td style="color:var(--muted);">${esc((u.created_at || "").slice(0,10))}</td>
         <td>${u.role !== "admin" ? `<button class="btn btn-sm ${u.status === 'active' ? 'btn-danger' : 'btn-ghost'}" data-uid="${esc(u.id)}" data-next="${u.status === 'active' ? 'suspended' : 'active'}">${u.status === 'active' ? 'Suspend' : 'Activate'}</button>` : "—"}</td>
       </tr>`).join("");
     c.innerHTML = `<div class="glass panel"><div class="panel-head"><h3>Registered Accounts (${(d.users||[]).length})</h3></div>
-      ${rows ? `<div class="table-wrap"><table><thead><tr><th>Email</th><th>Name</th><th>Role</th><th>Status</th><th>Devices</th><th>Joined</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty">No registered users yet.</div>`}</div>`;
+      ${rows ? `<div class="table-wrap"><table><thead><tr><th>Email</th><th>Name</th><th>Role</th><th>Status</th><th>Joined</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty">No registered users yet.</div>`}</div>`;
     c.querySelectorAll("button[data-uid]").forEach((b) => b.addEventListener("click", async () => {
       await api(`/api/admin/users/${b.dataset.uid}/status`, { method: "PATCH", body: JSON.stringify({ status: b.dataset.next }) });
       renderUsers(c);
-    }));
-  }
-
-  async function renderDevices(c) {
-    const d = await api("/api/admin/devices");
-    const rows = (d.devices || []).map((dev) => `
-      <tr>
-        <td>${esc(dev.name)}</td>
-        <td>${esc(dev.platform)} ${esc(dev.android_version || "")}</td>
-        <td>${esc(dev.model || "—")}</td>
-        <td>${pill(dev.online ? "online" : "offline", dev.online ? "ok" : "")}</td>
-        <td>${pill(dev.status, statusKind(dev.status))}</td>
-        <td style="color:var(--muted);">${esc((dev.last_active_at || "").slice(0,19).replace("T"," "))}</td>
-        <td>${dev.status === "active" ? `<button class="btn btn-danger btn-sm" data-did="${esc(dev.id)}">Revoke</button>` : "—"}</td>
-      </tr>`).join("");
-    c.innerHTML = `<div class="glass panel"><div class="panel-head"><h3>Registered Devices (${(d.devices||[]).length})</h3></div>
-      ${rows ? `<div class="table-wrap"><table><thead><tr><th>Name</th><th>Platform</th><th>Model</th><th>Connection</th><th>Status</th><th>Last Active</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty">No paired devices recorded.</div>`}</div>`;
-    c.querySelectorAll("button[data-did]").forEach((b) => b.addEventListener("click", async () => {
-      await api(`/api/admin/devices/${b.dataset.did}/revoke`, { method: "POST" });
-      renderDevices(c);
     }));
   }
 
