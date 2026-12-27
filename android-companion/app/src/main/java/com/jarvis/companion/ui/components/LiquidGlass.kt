@@ -1,5 +1,6 @@
 package com.jarvis.companion.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -9,6 +10,10 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.random.Random
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -263,7 +268,22 @@ fun JarvisLuminousEmblem(
     reduceMotion: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val glowPulse = if (reduceMotion) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isResumed by remember { mutableStateOf(true) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> isResumed = true
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> isResumed = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val animate = !reduceMotion && isResumed
+
+    val glowPulse = if (!animate) {
         0.85f
     } else {
         val infinite = rememberInfiniteTransition(label = "orb_glow")
@@ -279,7 +299,7 @@ fun JarvisLuminousEmblem(
         p
     }
 
-    val spin = if (reduceMotion) {
+    val spin = if (!animate) {
         0f
     } else {
         val infinite = rememberInfiniteTransition(label = "orb_spin")
@@ -294,6 +314,74 @@ fun JarvisLuminousEmblem(
         )
         a
     }
+
+    // Organic AI eye glances (left/right/up/down/center) and natural blinks
+    var targetLookX by remember { mutableStateOf(0f) }
+    var targetLookY by remember { mutableStateOf(0f) }
+    var isBlinking by remember { mutableStateOf(false) }
+
+    LaunchedEffect(animate) {
+        if (!animate) {
+            targetLookX = 0f
+            targetLookY = 0f
+            isBlinking = false
+            return@LaunchedEffect
+        }
+        val poses = listOf(
+            0f to 0f,
+            -0.28f to 0f,
+            0.28f to 0f,
+            -0.20f to -0.12f,
+            0.20f to -0.12f,
+            -0.18f to 0.12f,
+            0.18f to 0.12f,
+            0f to -0.10f,
+            0f to 0f
+        )
+        launch {
+            var lastIdx = 0
+            delay(850L)
+            while (true) {
+                var idx = Random.nextInt(poses.size)
+                if (idx == lastIdx) idx = (idx + 1) % poses.size
+                lastIdx = idx
+                targetLookX = poses[idx].first
+                targetLookY = poses[idx].second
+                delay(Random.nextLong(1200L, 3200L))
+            }
+        }
+        launch {
+            delay(2000L)
+            while (true) {
+                isBlinking = true
+                delay(125L)
+                isBlinking = false
+                if (Random.nextFloat() < 0.22f) {
+                    delay(160L)
+                    isBlinking = true
+                    delay(125L)
+                    isBlinking = false
+                }
+                delay(Random.nextLong(2800L, 6200L))
+            }
+        }
+    }
+
+    val lookX by animateFloatAsState(
+        targetValue = targetLookX,
+        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+        label = "eye_look_x"
+    )
+    val lookY by animateFloatAsState(
+        targetValue = targetLookY,
+        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+        label = "eye_look_y"
+    )
+    val eyeScaleY by animateFloatAsState(
+        targetValue = if (isBlinking) 0.12f else 1f,
+        animationSpec = tween(durationMillis = 100, easing = FastOutSlowInEasing),
+        label = "eye_blink"
+    )
 
     Canvas(modifier = modifier.size(size * 1.28f)) {
         val w = this.size.width
@@ -388,23 +476,26 @@ fun JarvisLuminousEmblem(
                 style = Stroke(width = r * 0.045f, cap = StrokeCap.Round)
             )
 
-            // 4. Subtle glowing AI pill eyes floating centered in the sphere
+            // 4. Expressive glowing AI pill eyes (glancing + blinking)
             val eyeW = r * 0.19f
-            val eyeH = r * 0.42f
+            val eyeBaseH = r * 0.42f
+            val eyeH = eyeBaseH * eyeScaleY
             val eyeGap = r * 0.28f
-            val eyeTop = cy - eyeH * 0.50f
-            val eyeCorner = CornerRadius(eyeW / 2f, eyeW / 2f)
+            val eyeCenterX = cx + lookX * r
+            val eyeCenterY = cy + lookY * r
+            val eyeTop = eyeCenterY - eyeH * 0.50f
+            val eyeCorner = CornerRadius(eyeW / 2f, (eyeH / 2f).coerceAtMost(eyeW / 2f))
 
             // Left eye glow + core
             drawRoundRect(
                 color = JarvisCyan.copy(alpha = 0.45f * glowPulse),
-                topLeft = Offset(cx - eyeGap - eyeW * 0.5f - 2.dp.toPx(), eyeTop - 2.dp.toPx()),
+                topLeft = Offset(eyeCenterX - eyeGap - eyeW * 0.5f - 2.dp.toPx(), eyeTop - 2.dp.toPx()),
                 size = Size(eyeW + 4.dp.toPx(), eyeH + 4.dp.toPx()),
-                cornerRadius = CornerRadius((eyeW + 4.dp.toPx()) / 2f, (eyeW + 4.dp.toPx()) / 2f)
+                cornerRadius = CornerRadius((eyeW + 4.dp.toPx()) / 2f, ((eyeH + 4.dp.toPx()) / 2f).coerceAtMost((eyeW + 4.dp.toPx()) / 2f))
             )
             drawRoundRect(
                 brush = Brush.verticalGradient(listOf(Color.White, Color(0xFFCCF0FF))),
-                topLeft = Offset(cx - eyeGap - eyeW * 0.5f, eyeTop),
+                topLeft = Offset(eyeCenterX - eyeGap - eyeW * 0.5f, eyeTop),
                 size = Size(eyeW, eyeH),
                 cornerRadius = eyeCorner
             )
@@ -412,13 +503,13 @@ fun JarvisLuminousEmblem(
             // Right eye glow + core
             drawRoundRect(
                 color = JarvisCyan.copy(alpha = 0.45f * glowPulse),
-                topLeft = Offset(cx + eyeGap - eyeW * 0.5f - 2.dp.toPx(), eyeTop - 2.dp.toPx()),
+                topLeft = Offset(eyeCenterX + eyeGap - eyeW * 0.5f - 2.dp.toPx(), eyeTop - 2.dp.toPx()),
                 size = Size(eyeW + 4.dp.toPx(), eyeH + 4.dp.toPx()),
-                cornerRadius = CornerRadius((eyeW + 4.dp.toPx()) / 2f, (eyeW + 4.dp.toPx()) / 2f)
+                cornerRadius = CornerRadius((eyeW + 4.dp.toPx()) / 2f, ((eyeH + 4.dp.toPx()) / 2f).coerceAtMost((eyeW + 4.dp.toPx()) / 2f))
             )
             drawRoundRect(
                 brush = Brush.verticalGradient(listOf(Color.White, Color(0xFFCCF0FF))),
-                topLeft = Offset(cx + eyeGap - eyeW * 0.5f, eyeTop),
+                topLeft = Offset(eyeCenterX + eyeGap - eyeW * 0.5f, eyeTop),
                 size = Size(eyeW, eyeH),
                 cornerRadius = eyeCorner
             )
