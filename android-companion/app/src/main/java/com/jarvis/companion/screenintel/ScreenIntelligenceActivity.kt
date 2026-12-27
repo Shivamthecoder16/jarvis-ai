@@ -12,17 +12,24 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,25 +49,26 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -73,20 +81,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.jarvis.companion.activation.ActivationManager
 import com.jarvis.companion.data.AiProvider
@@ -95,9 +108,11 @@ import com.jarvis.companion.data.JarvisApiClient
 import com.jarvis.companion.data.LocalMemoryStore
 import com.jarvis.companion.data.SecureStorage
 import com.jarvis.companion.ui.components.LiquidGlassSurface
+import com.jarvis.companion.ui.theme.JarvisBlue
 import com.jarvis.companion.ui.theme.JarvisCompanionTheme
 import com.jarvis.companion.ui.theme.JarvisCyan
 import com.jarvis.companion.ui.theme.JarvisMagenta
+import com.jarvis.companion.ui.theme.JarvisPurple
 import com.jarvis.companion.ui.theme.JarvisRose
 import com.jarvis.companion.ui.theme.JarvisViolet
 import kotlinx.coroutines.Dispatchers
@@ -265,10 +280,44 @@ private fun ScreenIntelligenceContent(
         }
     }
 
+    var showActionsMenu by remember { mutableStateOf(false) }
+    val hasActiveOverlay = capturedBitmap != null || messages.isNotEmpty() || isCapturing
+
+    fun launchCaptureConsent() {
+        showActionsMenu = false
+        val mgr = context.getSystemService(MediaProjectionManager::class.java)
+        if (mgr != null) {
+            runCatching { captureLauncher.launch(mgr.createScreenCaptureIntent()) }
+                .onFailure { errorText = "Screen capture is unavailable on this device." }
+        } else {
+            errorText = "MediaProjection is unavailable on this device."
+        }
+    }
+
+    fun launchVoiceInput() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Ask JARVIS")
+        }
+        runCatching { voiceLauncher.launch(intent) }
+            .onFailure { errorText = "Speech recognition is unavailable on this device." }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xB805050A))
+            .background(if (hasActiveOverlay) Color(0xA605050A) else Color(0x2E000000))
+            .then(
+                if (!hasActiveOverlay) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onClose
+                    )
+                } else {
+                    Modifier
+                }
+            )
     ) {
         // Captured frame + interactive region selection canvas
         val bmp = capturedBitmap
@@ -350,77 +399,159 @@ private fun ScreenIntelligenceContent(
             }
         }
 
-        // Animated liquid-glass edge glow border
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val colors = if (phase < 0.5f) {
-                listOf(JarvisViolet, JarvisMagenta, JarvisCyan, JarvisViolet)
-            } else {
-                listOf(JarvisCyan, JarvisViolet, JarvisMagenta, JarvisCyan)
-            }
-            drawRect(
-                brush = Brush.linearGradient(colors),
-                style = Stroke(width = 14f)
-            )
-        }
-
-        // Top controls bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 10.dp)
-                .align(Alignment.TopCenter),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            LiquidGlassSurface(cornerRadius = 999.dp, tintAlpha = 0.72f, borderAlpha = 0.28f) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (isCapturing) "Capturing frame..." else "Screen Intelligence · $activationSource",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White,
-                        fontWeight = FontWeight.Medium
-                    )
+        // Animated edge glow only when actively capturing or showing a captured screen
+        if (hasActiveOverlay) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val colors = if (phase < 0.5f) {
+                    listOf(JarvisViolet, JarvisMagenta, JarvisBlue, JarvisCyan, JarvisViolet)
+                } else {
+                    listOf(JarvisCyan, JarvisBlue, JarvisViolet, JarvisMagenta, JarvisCyan)
                 }
+                drawRect(
+                    brush = Brush.linearGradient(colors),
+                    style = Stroke(width = 12f)
+                )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (isCapturing) {
+
+            // Minimal top status & Close / Stop controls
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .align(Alignment.TopCenter),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                LiquidGlassSurface(cornerRadius = 999.dp, tintAlpha = 0.72f, borderAlpha = 0.28f) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isCapturing) "Capturing frame..." else "JARVIS · $activationSource",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (isCapturing) {
+                        IconButton(
+                            onClick = onClose,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(JarvisRose)
+                        ) {
+                            Icon(Icons.Rounded.Stop, contentDescription = "Stop capture", tint = Color.White, modifier = Modifier.size(18.dp))
+                        }
+                    }
                     IconButton(
                         onClick = onClose,
                         modifier = Modifier
                             .size(38.dp)
                             .clip(CircleShape)
-                            .background(JarvisRose)
+                            .background(Color(0xB8141422))
                     ) {
-                        Icon(Icons.Rounded.Stop, contentDescription = "Stop capture", tint = Color.White, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(20.dp))
                     }
-                }
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xAA161626))
-                ) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(20.dp))
                 }
             }
         }
 
-        // Bottom liquid-glass Ask JARVIS panel
+        // Bottom floating glowing Ask JARVIS pill bar + contextual bubbles/chips
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {} // swallow clicks so tapping the bar doesn't dismiss
+                ),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Selection mode picker when screenshot exists
+            // Conversation replies floating cleanly above the pill
+            if (messages.isNotEmpty()) {
+                LiquidGlassSurface(
+                    cornerRadius = 22.dp,
+                    tintAlpha = 0.84f,
+                    borderAlpha = 0.24f,
+                    accentGlow = JarvisViolet,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(messages) { m ->
+                            val isUser = m.role == "user"
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (isUser) Color(0x339B6DFF) else Color(0x1EFFFFFF))
+                                    .padding(10.dp)
+                            ) {
+                                Text(
+                                    text = m.text,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Capture status or error chip
+            if (captureStatus.isNotBlank() && bmp != null && messages.isEmpty()) {
+                Text(
+                    text = captureStatus,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = JarvisCyan,
+                    modifier = Modifier.padding(horizontal = 6.dp)
+                )
+            }
+            if (!errorText.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xD92B0F1A))
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                ) {
+                    Text(errorText!!, style = MaterialTheme.typography.bodySmall, color = JarvisRose)
+                }
+            }
+
+            // Expandable '+' quick actions row (Capture Screen, Close)
+            AnimatedVisibility(
+                visible = showActionsMenu && bmp == null,
+                enter = fadeIn() + slideInVertically { it / 2 },
+                exit = fadeOut() + slideOutVertically { it / 2 }
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SelectionModeChip("Capture Screen", Icons.Rounded.Screenshot, true) {
+                        launchCaptureConsent()
+                    }
+                    SelectionModeChip("Close", Icons.Rounded.Close, false) {
+                        onClose()
+                    }
+                }
+            }
+
+            // Selection mode chips when a screenshot frame is active
             if (bmp != null) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -449,143 +580,198 @@ private fun ScreenIntelligenceContent(
                 }
             }
 
-            LiquidGlassSurface(
-                cornerRadius = 24.dp,
-                tintAlpha = 0.84f,
-                borderAlpha = 0.30f,
-                accentGlow = JarvisViolet,
-                modifier = Modifier.fillMaxWidth()
+            // Floating Gemini-style glowing "Ask JARVIS" pill bar
+            val glowColors = listOf(
+                Color(0xFF9B5CFF),
+                Color(0xFFD96CFF),
+                Color(0xFF4F7CFF),
+                Color(0xFF38B6FF),
+                Color(0xFF9B5CFF)
+            )
+            val shift = phase * glowColors.size
+            val rotatedGlow = remember(phase) {
+                val idx = shift.toInt() % glowColors.size
+                glowColors.drop(idx) + glowColors.take(idx)
+            }
+            val pillShape = RoundedCornerShape(32.dp)
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp, vertical = 4.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                // Soft layered outer halo glow (works cleanly on Android 10–14 without RenderEffect)
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    val glowBrush = Brush.linearGradient(
+                        colors = rotatedGlow,
+                        start = Offset(0f, 0f),
+                        end = Offset(size.width, size.height)
+                    )
+                    val corner = CornerRadius(36.dp.toPx(), 36.dp.toPx())
+                    // Wide ambient aura
+                    drawRoundRect(
+                        brush = glowBrush,
+                        topLeft = Offset(-10.dp.toPx(), -10.dp.toPx()),
+                        size = Size(size.width + 20.dp.toPx(), size.height + 20.dp.toPx()),
+                        cornerRadius = CornerRadius(42.dp.toPx(), 42.dp.toPx()),
+                        alpha = 0.22f
+                    )
+                    // Mid glowing rim
+                    drawRoundRect(
+                        brush = glowBrush,
+                        topLeft = Offset(-5.dp.toPx(), -5.dp.toPx()),
+                        size = Size(size.width + 10.dp.toPx(), size.height + 10.dp.toPx()),
+                        cornerRadius = CornerRadius(38.dp.toPx(), 38.dp.toPx()),
+                        alpha = 0.48f
+                    )
+                    // Tight neon edge
+                    drawRoundRect(
+                        brush = glowBrush,
+                        topLeft = Offset(-1.5.dp.toPx(), -1.5.dp.toPx()),
+                        size = Size(size.width + 3.dp.toPx(), size.height + 3.dp.toPx()),
+                        cornerRadius = corner,
+                        alpha = 0.85f
+                    )
+                }
+
+                // Crisp near-black rounded pill with thin illuminated white inner border
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 60.dp)
+                        .clip(pillShape)
+                        .background(Color(0xF208090F))
+                        .border(
+                            width = 1.25.dp,
+                            brush = Brush.linearGradient(
+                                listOf(
+                                    Color(0xE6FFFFFF),
+                                    Color(0xB3E4D7FF),
+                                    Color(0xE6FFFFFF)
+                                )
+                            ),
+                            shape = pillShape
+                        )
+                        .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (bmp == null && messages.isEmpty()) {
-                        Text(
-                            text = "Ask JARVIS about your screen",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "JARVIS never captures your screen secretly. Tap below to capture one frame with Android permission, or just type/speak a question.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFB8BCD4)
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = {
-                                    val mgr = context.getSystemService(MediaProjectionManager::class.java)
-                                    if (mgr != null) {
-                                        runCatching { captureLauncher.launch(mgr.createScreenCaptureIntent()) }
-                                            .onFailure { errorText = "Screen capture is unavailable on this device." }
-                                    } else {
-                                        errorText = "MediaProjection is unavailable on this device."
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = JarvisViolet),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Icon(Icons.Rounded.Screenshot, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Capture Screen")
-                            }
-                            OutlinedButton(
-                                onClick = onClose,
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Text("Back to App", color = Color.White)
-                            }
-                        }
-                    } else if (captureStatus.isNotBlank() && messages.isEmpty()) {
-                        Text(captureStatus, style = MaterialTheme.typography.bodySmall, color = JarvisCyan)
-                    }
-
-                    if (messages.isNotEmpty()) {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 220.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items(messages) { m ->
-                                val isUser = m.role == "user"
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (isUser) Color(0x339B6DFF) else Color(0x22FFFFFF))
-                                        .padding(10.dp)
-                                ) {
-                                    Text(
-                                        text = m.text,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Color.White
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (!errorText.isNullOrBlank()) {
-                        Text(errorText!!, style = MaterialTheme.typography.bodySmall, color = JarvisRose)
-                    }
-
-                    // Input composer
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+                    // '+' button (toggle capture / actions)
+                    IconButton(
+                        onClick = {
+                            if (bmp == null) showActionsMenu = !showActionsMenu
+                            else launchCaptureConsent()
+                        },
+                        modifier = Modifier.size(44.dp)
                     ) {
-                        TextField(
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "Capture screen or actions",
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+
+                    // Center "Ask JARVIS" input
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 4.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        if (promptText.isEmpty()) {
+                            Text(
+                                text = if (bmp != null) "Ask about screen..." else "Ask JARVIS",
+                                color = Color(0xCCEEF0F8),
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Normal
+                            )
+                        }
+                        BasicTextField(
                             value = promptText,
                             onValueChange = { promptText = it },
-                            placeholder = {
-                                Text(
-                                    if (bmp != null) "Ask about this selection..." else "Ask JARVIS anything...",
-                                    color = Color(0xFF9AA0B8)
-                                )
-                            },
-                            singleLine = false,
-                            maxLines = 3,
-                            colors = TextFieldDefaults.colors(
-                                focusedContainerColor = Color(0x440B0B16),
-                                unfocusedContainerColor = Color(0x440B0B16),
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White,
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent
+                            textStyle = TextStyle(
+                                color = Color.White,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Normal
                             ),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.weight(1f)
+                            cursorBrush = SolidColor(JarvisCyan),
+                            maxLines = 3,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(onSend = { askJarvis() }),
+                            modifier = Modifier.fillMaxWidth()
                         )
-                        IconButton(
-                            onClick = {
-                                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Ask JARVIS")
-                                }
-                                runCatching { voiceLauncher.launch(intent) }
-                                    .onFailure { errorText = "Speech recognition is unavailable on this device." }
-                            }
+                    }
+
+                    // Mic button (voice input)
+                    IconButton(
+                        onClick = { launchVoiceInput() },
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Mic,
+                            contentDescription = "Voice input",
+                            tint = Color(0xFFE8ECF8),
+                            modifier = Modifier.size(23.dp)
+                        )
+                    }
+
+                    Spacer(Modifier.width(2.dp))
+
+                    // Far-right circular Live / Waveform-Sparkle button (or Send when text entered)
+                    if (isAsking) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF1A1B27)),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Rounded.Mic, contentDescription = "Voice input", tint = Color(0xFFD0D4EA))
-                        }
-                        if (isAsking) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(28.dp).padding(4.dp),
+                                modifier = Modifier.size(22.dp),
                                 color = JarvisCyan,
                                 strokeWidth = 2.dp
                             )
-                        } else {
-                            IconButton(
-                                onClick = { askJarvis() },
+                        }
+                    } else if (promptText.isNotBlank()) {
+                        IconButton(
+                            onClick = { askJarvis() },
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(Brush.linearGradient(listOf(JarvisPurple, JarvisBlue, JarvisCyan)))
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ArrowUpward,
+                                contentDescription = "Send to JARVIS",
+                                tint = Color.White,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF181925))
+                                .border(1.dp, Color(0x28FFFFFF), CircleShape)
+                                .clickable { launchCaptureConsent() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.GraphicEq,
+                                contentDescription = "Ask about screen",
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = Color(0xFFE8D8FF),
                                 modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(Brush.linearGradient(listOf(JarvisViolet, JarvisCyan)))
-                            ) {
-                                Icon(Icons.Rounded.ArrowUpward, contentDescription = "Ask JARVIS", tint = Color.White, modifier = Modifier.size(20.dp))
-                            }
+                                    .size(10.dp)
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 0.dp, end = 0.dp)
+                            )
                         }
                     }
                 }
@@ -604,7 +790,8 @@ private fun SelectionModeChip(
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(if (selected) Color(0xCC9B6DFF) else Color(0xAA161626))
+            .background(if (selected) Color(0xCC8B5CF6) else Color(0xCC12131F))
+            .border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(999.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
