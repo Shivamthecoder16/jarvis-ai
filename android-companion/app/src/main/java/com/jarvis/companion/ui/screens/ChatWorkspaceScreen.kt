@@ -378,23 +378,23 @@ fun ChatWorkspaceScreen(
                                 .verticalScroll(rememberScrollState())
                                 .padding(horizontal = 24.dp, vertical = 16.dp)
                         ) {
-                            JarvisLuminousEmblem(size = 76.dp, reduceMotion = reduceMotion)
-                            Spacer(modifier = Modifier.height(2.dp))
+                            JarvisLuminousEmblem(size = 96.dp, reduceMotion = reduceMotion)
+                            Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = timeGreeting(userName),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "How can I help\nyou today?",
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onBackground,
                                 textAlign = TextAlign.Center
                             )
-                            Text(
-                                text = "What can I help you with?",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Normal,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -716,9 +716,9 @@ fun ChatWorkspaceScreen(
             ) {
                 LiquidGlassSurface(
                     cornerRadius = 28.dp,
-                    tintAlpha = 0.64f,
-                    borderAlpha = 0.30f,
-                    accentGlow = if (mode == AppMode.AGENT) JarvisMagenta else JarvisViolet,
+                    tintAlpha = 0.56f,
+                    borderAlpha = 0.34f,
+                    accentGlow = if (mode == AppMode.AGENT) JarvisViolet else JarvisBlue,
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 780.dp)
@@ -794,7 +794,7 @@ fun ChatWorkspaceScreen(
                                     .size(42.dp)
                                     .clip(CircleShape)
                                     .background(
-                                        if (canSend) Brush.linearGradient(listOf(JarvisCyan, JarvisViolet, JarvisMagenta))
+                                        if (canSend) Brush.linearGradient(listOf(JarvisBlue, JarvisViolet, JarvisCyan))
                                         else Brush.linearGradient(listOf(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.surfaceVariant))
                                     )
                                     .clickable(enabled = canSend) {

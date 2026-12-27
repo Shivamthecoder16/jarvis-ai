@@ -10,51 +10,51 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 
-// Liquid Glass Obsidian Palette (luminous violet / magenta / cyan / electric blue)
-val JarvisVoid = Color(0xFF05050A)          // Deep obsidian near-black canvas
-val JarvisSurface = Color(0xCC12101C)       // Translucent dark tinted glass
-val JarvisSurfaceVariant = Color(0xB81E1A2E)
-val JarvisCyan = Color(0xFF22D3EE)          // Luminous cyan highlight
-val JarvisBlue = Color(0xFF60A5FA)          // Electric blue glow
-val JarvisViolet = Color(0xFF8B5CF6)        // Soft violet ribbon
-val JarvisPurple = Color(0xFFA855F7)        // Rich purple ribbon
-val JarvisMagenta = Color(0xFFEC4899)       // Magenta/pink highlight
+// Futuristic Obsidian-Cobalt Glass Palette (pure black top, cobalt blue, royal indigo & aqua glow)
+val JarvisVoid = Color(0xFF03040A)          // Deep obsidian near-black canvas
+val JarvisSurface = Color(0xCC0A1022)       // Translucent midnight-navy glass
+val JarvisSurfaceVariant = Color(0xB8111B36)
+val JarvisCyan = Color(0xFF38BDF8)          // Crisp luminous sky-aqua highlight
+val JarvisBlue = Color(0xFF2563EB)          // Electric cobalt blue glow
+val JarvisViolet = Color(0xFF6366F1)        // Royal indigo-violet
+val JarvisPurple = Color(0xFF7C3AED)        // Deep neon indigo-purple
+val JarvisMagenta = Color(0xFF818CF8)       // Soft periwinkle highlight (replaces harsh pink)
 val JarvisEmerald = Color(0xFF34D399)
 val JarvisAmber = Color(0xFFFBBF24)
 val JarvisRose = Color(0xFFF87171)
-val JarvisTextPrimary = Color(0xFFF8F8FC)
-val JarvisTextSecondary = Color(0xFFB8B4C9)
+val JarvisTextPrimary = Color(0xFFF8FAFF)
+val JarvisTextSecondary = Color(0xFF9BA8C7)
 
 private val JarvisDarkColorScheme = darkColorScheme(
-    primary = Color(0xFFF5F3FF),
-    onPrimary = Color(0xFF090714),
+    primary = Color(0xFFEEF2FF),
+    onPrimary = Color(0xFF050814),
     secondary = JarvisCyan,
-    onSecondary = Color(0xFF05050A),
-    tertiary = JarvisMagenta,
+    onSecondary = Color(0xFF03040A),
+    tertiary = JarvisViolet,
     background = JarvisVoid,
     onBackground = JarvisTextPrimary,
     surface = JarvisSurface,
     onSurface = JarvisTextPrimary,
     surfaceVariant = JarvisSurfaceVariant,
     onSurfaceVariant = JarvisTextSecondary,
-    outline = Color(0x44FFFFFF),
+    outline = Color(0x38A5B4FC),
     error = JarvisRose,
-    onError = Color(0xFF090714)
+    onError = Color(0xFF050814)
 )
 
 private val JarvisLightColorScheme = lightColorScheme(
-    primary = Color(0xFF18142B),
+    primary = Color(0xFF0F172A),
     onPrimary = Color(0xFFFFFFFF),
-    secondary = Color(0xFF6D28D9),
+    secondary = Color(0xFF2563EB),
     onSecondary = Color.White,
-    tertiary = Color(0xFFDB2777),
-    background = Color(0xFFF5F3FA),
-    onBackground = Color(0xFF161326),
+    tertiary = Color(0xFF4F46E5),
+    background = Color(0xFFF1F5FB),
+    onBackground = Color(0xFF0F172A),
     surface = Color(0xD9FFFFFF),
-    onSurface = Color(0xFF161326),
-    surfaceVariant = Color(0xCCECE8F6),
-    onSurfaceVariant = Color(0xFF534E6B),
-    outline = Color(0x334C1D95),
+    onSurface = Color(0xFF0F172A),
+    surfaceVariant = Color(0xCCE2E8F6),
+    onSurfaceVariant = Color(0xFF475569),
+    outline = Color(0x332563EB),
     error = Color(0xFFDC2626),
     onError = Color.White
 )
