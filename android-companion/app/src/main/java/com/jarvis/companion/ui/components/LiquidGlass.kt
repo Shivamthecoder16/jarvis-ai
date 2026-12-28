@@ -299,22 +299,6 @@ fun JarvisLuminousEmblem(
         p
     }
 
-    val spin = if (!animate) {
-        0f
-    } else {
-        val infinite = rememberInfiniteTransition(label = "orb_spin")
-        val a by infinite.animateFloat(
-            initialValue = 0f,
-            targetValue = (2.0 * PI).toFloat(),
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 12000, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "orb_angle"
-        )
-        a
-    }
-
     // Organic AI eye glances (left/right/up/down/center) and natural blinks
     var targetLookX by remember { mutableStateOf(0f) }
     var targetLookY by remember { mutableStateOf(0f) }
@@ -420,43 +404,14 @@ fun JarvisLuminousEmblem(
             center = Offset(cx, cy)
         )
 
-        // 3. Swirling luminous sapphire, aqua & indigo arcs clipped cleanly inside the sphere
+        // 3. Clean glass specular reflections & expressive eyes clipped inside the sphere
         val spherePath = Path().apply {
             addOval(Rect(Offset(cx - r, cy - r), Size(r * 2f, r * 2f)))
         }
         clipPath(spherePath) {
-            val ox = cos(spin) * r * 0.16f
-            val oy = sin(spin) * r * 0.14f
-
-            // Aqua-blue swirling band
+            // Subtle top-left glass specular crescent
             drawArc(
-                brush = Brush.linearGradient(
-                    listOf(Color.Transparent, JarvisCyan, JarvisBlue, Color.Transparent)
-                ),
-                startAngle = 155f + (spin * 18f),
-                sweepAngle = 155f,
-                useCenter = false,
-                topLeft = Offset(cx - r * 0.92f + ox, cy - r * 0.86f + oy),
-                size = Size(r * 1.84f, r * 1.72f),
-                style = Stroke(width = r * 0.20f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-
-            // Indigo-purple lower swirl
-            drawArc(
-                brush = Brush.linearGradient(
-                    listOf(Color.Transparent, JarvisViolet, JarvisPurple, JarvisCyan.copy(alpha = 0.7f))
-                ),
-                startAngle = -35f - (spin * 12f),
-                sweepAngle = 140f,
-                useCenter = false,
-                topLeft = Offset(cx - r * 0.88f - ox * 0.6f, cy - r * 0.80f - oy * 0.6f),
-                size = Size(r * 1.76f, r * 1.66f),
-                style = Stroke(width = r * 0.16f, cap = StrokeCap.Round)
-            )
-
-            // Bright crisp top-left glass specular crescent
-            drawArc(
-                color = Color.White.copy(alpha = 0.68f * glowPulse),
+                color = Color.White.copy(alpha = 0.50f * glowPulse),
                 startAngle = 198f,
                 sweepAngle = 62f,
                 useCenter = false,
