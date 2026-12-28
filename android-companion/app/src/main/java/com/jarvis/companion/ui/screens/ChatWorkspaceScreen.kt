@@ -28,6 +28,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.os.Build
+import android.provider.MediaStore
+import android.util.Base64
+import android.widget.Toast
+import androidx.compose.foundation.Image
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AttachFile
@@ -36,6 +44,7 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Menu
@@ -68,7 +77,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -475,6 +487,25 @@ fun ChatWorkspaceScreen(
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp)) {
+                                            val generatedBitmap = remember(msg.imageBase64) {
+                                                msg.imageBase64?.let { b64 ->
+                                                    runCatching {
+                                                        val bytes = Base64.decode(b64, Base64.DEFAULT)
+                                                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                                                    }.getOrNull()
+                                                }
+                                            }
+                                            if (generatedBitmap != null) {
+                                                Image(
+                                                    bitmap = generatedBitmap.asImageBitmap(),
+                                                    contentDescription = msg.content.ifBlank { "Generated image" },
+                                                    contentScale = ContentScale.FillWidth,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                )
+                                                Spacer(modifier = Modifier.height(10.dp))
+                                            }
                                             MarkdownMessage(content = msg.content)
                                             Spacer(modifier = Modifier.height(6.dp))
                                             Row(
@@ -490,6 +521,25 @@ fun ChatWorkspaceScreen(
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
+                                                if (!msg.imageBase64.isNullOrBlank()) {
+                                                    IconButton(
+                                                        onClick = {
+                                                            saveGeneratedImageToGallery(
+                                                                context = context,
+                                                                base64Data = msg.imageBase64,
+                                                                mimeType = msg.imageMimeType ?: "image/png"
+                                                            )
+                                                        },
+                                                        modifier = Modifier.size(28.dp)
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Rounded.Download,
+                                                            contentDescription = "Save image to gallery",
+                                                            tint = JarvisCyan,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
+                                                }
                                                 IconButton(
                                                     onClick = { clipboard.setText(AnnotatedString(msg.content)) },
                                                     modifier = Modifier.size(28.dp)
@@ -870,5 +920,43 @@ fun ChatWorkspaceScreen(
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
+    }
+}
+
+private fun saveGeneratedImageToGallery(
+    context: Context,
+    base64Data: String,
+    mimeType: String
+) {
+    runCatching {
+        val bytes = Base64.decode(base64Data, Base64.DEFAULT)
+        val ext = when {
+            mimeType.contains("jpeg", ignoreCase = true) || mimeType.contains("jpg", ignoreCase = true) -> "jpg"
+            mimeType.contains("webp", ignoreCase = true) -> "webp"
+            else -> "png"
+        }
+        val filename = "JARVIS_${System.currentTimeMillis()}.$ext"
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, filename)
+            put(MediaStore.Images.Media.MIME_TYPE, mimeType)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/JARVIS AI")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+        }
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: error("Could not create gallery entry.")
+        resolver.openOutputStream(uri)?.use { out ->
+            out.write(bytes)
+        } ?: error("Could not write image file.")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            values.clear()
+            values.put(MediaStore.Images.Media.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+        }
+        Toast.makeText(context, "Saved to Pictures/JARVIS AI", Toast.LENGTH_SHORT).show()
+    }.onFailure { err ->
+        Toast.makeText(context, "Could not save image: ${err.message}", Toast.LENGTH_SHORT).show()
     }
 }

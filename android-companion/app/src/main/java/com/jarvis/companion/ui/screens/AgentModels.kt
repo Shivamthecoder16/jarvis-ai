@@ -3,7 +3,9 @@ package com.jarvis.companion.ui.screens
 data class AgentChatEntry(
     val role: String,
     val content: String,
-    val mode: String = "demo"
+    val mode: String = "demo",
+    val imageBase64: String? = null,
+    val imageMimeType: String? = null
 )
 
 data class AgentGoalEntry(

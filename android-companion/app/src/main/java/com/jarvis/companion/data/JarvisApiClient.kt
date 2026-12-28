@@ -579,27 +579,54 @@ class JarvisApiClient(
         }
     }
 
-    // --- Phase 4: Image & Video Generation (honest provider status) ---
+    // --- Phase 4: Image & Video Generation (real Gemini image generation with honest status) ---
+    data class GeneratedImageResult(
+        val ok: Boolean,
+        val message: String,
+        val imageBase64: String? = null,
+        val mimeType: String = "image/png",
+        val model: String? = null
+    )
+
     suspend fun generateImage(
         serverUrl: String,
         prompt: String,
         aspectRatio: String = "1:1",
-        quality: String = "standard"
-    ): Result<String> = withContext(Dispatchers.IO) {
+        quality: String = "standard",
+        geminiApiKey: String? = null
+    ): Result<GeneratedImageResult> = withContext(Dispatchers.IO) {
         runCatching {
             val base = normalizeHttpsUrl(serverUrl)
             val payload = JSONObject()
                 .put("prompt", prompt)
                 .put("aspect_ratio", aspectRatio)
                 .put("quality", quality)
-            val req = Request.Builder()
+            val reqBuilder = Request.Builder()
                 .url("$base/api/media/generate")
                 .post(payload.toString().toRequestBody(jsonMedia))
-                .build()
+            if (!geminiApiKey.isNullOrBlank()) {
+                reqBuilder.header("X-Gemini-API-Key", geminiApiKey.trim())
+            }
+            val req = reqBuilder.build()
             client.newCall(req).execute().use { resp ->
                 val body = resp.body?.string().orEmpty()
                 val json = runCatching { JSONObject(body) }.getOrNull()
-                json?.optString("message", "Image generation unavailable.") ?: "HTTP ${resp.code}"
+                if (!resp.isSuccessful) {
+                    val detail = json?.optString("detail").orEmpty().ifBlank { "Image generation failed (HTTP ${resp.code})" }
+                    throw IllegalStateException(detail)
+                }
+                val ok = json?.optBoolean("ok", false) ?: false
+                val msg = json?.optString("message", "Image generation unavailable.") ?: "HTTP ${resp.code}"
+                val b64 = json?.optString("image_base64")?.takeIf { it.isNotBlank() }
+                val mime = json?.optString("mime_type").orEmpty().ifBlank { "image/png" }
+                val model = json?.optString("model")?.takeIf { it.isNotBlank() }
+                GeneratedImageResult(
+                    ok = ok && !b64.isNullOrBlank(),
+                    message = msg,
+                    imageBase64 = b64,
+                    mimeType = mime,
+                    model = model
+                )
             }
         }
     }

@@ -508,6 +508,45 @@ fun JarvisCompanionApp() {
                                         refreshConversations()
                                     }
 
+                                    // Handle image generation requests directly via /api/media/generate
+                                    val imagePrompt = extractImagePrompt(cleanText)
+                                    if (imagePrompt != null) {
+                                        streamingStatus = "Generating image..."
+                                        val geminiKey = keyStorage.readApiKeyForTest(AiProvider.GEMINI)
+                                        api.generateImage(
+                                            serverUrl = activeServerUrl,
+                                            prompt = imagePrompt,
+                                            aspectRatio = "1:1",
+                                            geminiApiKey = geminiKey
+                                        ).onSuccess { imgRes ->
+                                            val entry = AgentChatEntry(
+                                                role = "assistant",
+                                                content = imgRes.message,
+                                                mode = if (imgRes.ok) (imgRes.model ?: "image") else "info",
+                                                imageBase64 = imgRes.imageBase64,
+                                                imageMimeType = imgRes.mimeType
+                                            )
+                                            chatMessages = chatMessages + entry
+                                            if (convId.startsWith("local_")) {
+                                                // Persist caption only so SharedPreferences never overflows with raw image bytes
+                                                val safeForPrefs = chatMessages.map {
+                                                    if (it.imageBase64 != null) it.copy(imageBase64 = null, imageMimeType = null) else it
+                                                }
+                                                localConvStore.saveMessages(convId, safeForPrefs, modelId)
+                                                refreshConversations()
+                                            }
+                                        }.onFailure { err ->
+                                            if (err !is kotlinx.coroutines.CancellationException) {
+                                                chatMessages = chatMessages + AgentChatEntry(
+                                                    role = "assistant",
+                                                    content = err.message ?: "Image generation failed.",
+                                                    mode = "info"
+                                                )
+                                            }
+                                        }
+                                        return@launch
+                                    }
+
                                     // Execute straightforward app/system actions directly on this device (no pairing needed!)
                                     val localRes = deviceExecutor.tryHandleLocalUserAction(cleanText)
                                     if (localRes != null) {
@@ -1372,4 +1411,20 @@ private fun SubPageScaffold(
             content()
         }
     }
+}
+
+private fun extractImagePrompt(text: String): String? {
+    val clean = text.trim()
+    if (clean.isEmpty()) return null
+    val patterns = listOf(
+        Regex("^/image\\s+(.+)$", RegexOption.IGNORE_CASE),
+        Regex("^(?:create|generate|make)\\s+(?:an?\\s+)?(?:image|picture|photo|illustration|artwork)\\s+(?:of|showing|depicting)\\s+(.+)$", RegexOption.IGNORE_CASE),
+        Regex("^(?:draw|paint)\\s+(?:me\\s+)?(?:an?\\s+)?(?:image|picture|illustration)?\\s*(?:of\\s+)?(.+)$", RegexOption.IGNORE_CASE)
+    )
+    for (re in patterns) {
+        val m = re.matchEntire(clean) ?: continue
+        val p = m.groupValues.getOrNull(1)?.trim().orEmpty()
+        if (p.length >= 3) return p
+    }
+    return null
 }

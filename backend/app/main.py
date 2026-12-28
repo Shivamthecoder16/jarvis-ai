@@ -113,7 +113,7 @@ def create_app(app_settings: Settings | None = None, db_path: str | None = None)
         resp = await call_next(request)
         if track:
             latency_ms = (_time.monotonic() - t0) * 1000.0
-            is_ai_route = path.startswith(("/api/chat", "/api/agent/step", "/api/vision/analyze"))
+            is_ai_route = path.startswith(("/api/chat", "/api/agent/step", "/api/vision/analyze", "/api/media/generate"))
             db.log_usage(
                 method=request.method,
                 route=path,
@@ -765,12 +765,19 @@ def create_app(app_settings: Settings | None = None, db_path: str | None = None)
         return media_service.capabilities()
 
     @app.post("/api/media/generate")
-    def media_generate(payload: dict[str, Any]) -> dict[str, Any]:
+    def media_generate(
+        payload: dict[str, Any],
+        x_gemini_api_key: str | None = Header(default=None, alias="X-Gemini-API-Key"),
+    ) -> dict[str, Any]:
+        override_key = x_gemini_api_key.strip() if (cfg.allow_byok_header and x_gemini_api_key) else ""
+        active_key = override_key or (cfg.gemini_api_key or "").strip()
         try:
             return media_service.generate_image(
                 prompt=str(payload.get("prompt") or ""),
                 aspect_ratio=str(payload.get("aspect_ratio") or "1:1"),
                 quality=str(payload.get("quality") or "standard"),
+                gemini_api_key=active_key,
+                timeout=max(cfg.llm_timeout_seconds, 45.0),
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
