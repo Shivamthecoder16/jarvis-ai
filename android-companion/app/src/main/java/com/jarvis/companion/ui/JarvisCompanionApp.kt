@@ -503,6 +503,10 @@ fun JarvisCompanionApp() {
                                         created.id
                                     }
                                     chatMessages = chatMessages + AgentChatEntry(role = "user", content = cleanText)
+                                    val learned = localMemoryStore.autoLearnFromUserMessage(cleanText)
+                                    if (learned != null) {
+                                        memories = localMemoryStore.listMemories()
+                                    }
                                     if (convId.startsWith("local_")) {
                                         localConvStore.saveMessages(convId, chatMessages, modelId)
                                         refreshConversations()
@@ -1092,7 +1096,7 @@ fun JarvisCompanionApp() {
                     }
 
                     SubRoute.API_KEYS -> SubPageScaffold("API Key Manager", { subRoute = SubRoute.WORKSPACE }) {
-                        ApiKeyManagerScreen()
+                        ApiKeyManagerScreen(serverUrl = activeServerUrl)
                     }
 
                     SubRoute.ACCOUNT -> SubPageScaffold("Account", { subRoute = SubRoute.WORKSPACE }) {
@@ -1418,7 +1422,7 @@ private fun extractImagePrompt(text: String): String? {
     if (clean.isEmpty()) return null
     val patterns = listOf(
         Regex("^/image\\s+(.+)$", RegexOption.IGNORE_CASE),
-        Regex("^(?:create|generate|make)\\s+(?:an?\\s+)?(?:image|picture|photo|illustration|artwork)\\s+(?:of|showing|depicting)\\s+(.+)$", RegexOption.IGNORE_CASE),
+        Regex("^(?:create|generate|make)\\s+(?:an?\\s+)?(?:image|picture|photo|illustration|artwork)(?:\\s+(?:of|showing|depicting|for))?\\s+(.+)$", RegexOption.IGNORE_CASE),
         Regex("^(?:draw|paint)\\s+(?:me\\s+)?(?:an?\\s+)?(?:image|picture|illustration)?\\s*(?:of\\s+)?(.+)$", RegexOption.IGNORE_CASE)
     )
     for (re in patterns) {

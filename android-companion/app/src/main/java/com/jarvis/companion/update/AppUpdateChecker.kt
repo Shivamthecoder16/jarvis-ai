@@ -200,6 +200,76 @@ object AppUpdateChecker {
         }
     }
 
+    /**
+     * Downloads the release APK into cache/updates and opens Android's official
+     * package installer via FileProvider.
+     */
+    suspend fun downloadAndInstallApk(
+        context: Context,
+        apkUrl: String,
+        fileName: String,
+        onProgress: (Int) -> Unit
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val updatesDir = java.io.File(context.cacheDir, "updates").apply { mkdirs() }
+            val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                .let { if (it.endsWith(".apk")) it else "$it.apk" }
+            val outFile = java.io.File(updatesDir, safeName)
+
+            val downloadClient = client.newBuilder()
+                .readTimeout(120, TimeUnit.SECONDS)
+                .build()
+            val req = Request.Builder()
+                .url(apkUrl)
+                .header("User-Agent", "JARVIS-AI/${getCurrentVersionName(context)}")
+                .build()
+
+            downloadClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    error("Download failed (HTTP ${resp.code}).")
+                }
+                val body = resp.body ?: error("Empty APK response.")
+                val total = body.contentLength()
+                body.byteStream().use { input ->
+                    java.io.FileOutputStream(outFile).use { output ->
+                        val buffer = ByteArray(16 * 1024)
+                        var read: Int
+                        var downloaded = 0L
+                        var lastPct = -1
+                        while (input.read(buffer).also { read = it } != -1) {
+                            output.write(buffer, 0, read)
+                            downloaded += read
+                            if (total > 0L) {
+                                val pct = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+                                if (pct != lastPct) {
+                                    lastPct = pct
+                                    onProgress(pct)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (outFile.length() < 100_000L) {
+                error("Downloaded file looks incomplete (${outFile.length()} bytes).")
+            }
+
+            withContext(Dispatchers.Main) {
+                val uri = androidx.core.content.FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    outFile
+                )
+                val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "application/vnd.android.package-archive")
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
+                }
+                context.startActivity(installIntent)
+            }
+        }
+    }
+
     private fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return

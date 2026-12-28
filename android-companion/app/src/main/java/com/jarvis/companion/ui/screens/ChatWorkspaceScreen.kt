@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
@@ -144,6 +145,8 @@ fun ChatWorkspaceScreen(
 ) {
     var input by remember { mutableStateOf("") }
     var showModelSheet by remember { mutableStateOf(false) }
+    var voiceLoopActive by remember { mutableStateOf(false) }
+    var wasStreaming by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val context = androidx.compose.ui.platform.LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -181,10 +184,44 @@ fun ChatWorkspaceScreen(
         contract = androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
     ) { result ->
         val matches = result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
-        val spoken = matches?.firstOrNull().orEmpty()
+        val spoken = matches?.firstOrNull().orEmpty().trim()
         if (spoken.isNotBlank()) {
-            input = if (input.isBlank()) spoken else "$input $spoken"
+            if (voiceLoopActive) {
+                if (mode == AppMode.CHAT) onSendChat(spoken) else onCreateGoal(spoken)
+            } else {
+                input = if (input.isBlank()) spoken else "$input $spoken"
+            }
+        } else if (voiceLoopActive && result.resultCode == android.app.Activity.RESULT_CANCELED) {
+            voiceLoopActive = false
         }
+    }
+
+    fun launchVoiceInput() {
+        val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(
+                android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
+            putExtra(
+                android.speech.RecognizerIntent.EXTRA_PROMPT,
+                if (voiceLoopActive) "Hands-Free: Speak to JARVIS" else "Speak to JARVIS"
+            )
+        }
+        runCatching { voiceLauncher.launch(intent) }
+            .onFailure {
+                voiceLoopActive = false
+                onOpenAttachmentNotice("Speech recognition is not available on this device.")
+            }
+    }
+
+    LaunchedEffect(isStreaming, voiceLoopActive) {
+        if (wasStreaming && !isStreaming && voiceLoopActive) {
+            kotlinx.coroutines.delay(550)
+            if (voiceLoopActive && !isStreaming) {
+                launchVoiceInput()
+            }
+        }
+        wasStreaming = isStreaming
     }
 
     LaunchedEffect(messages.size, streamingText.length) {
@@ -780,8 +817,8 @@ fun ChatWorkspaceScreen(
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = { filePicker.launch(arrayOf("text/*", "application/json")) }) {
-                            Icon(Icons.Rounded.AttachFile, contentDescription = "Attach file", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        IconButton(onClick = { filePicker.launch(arrayOf("text/*", "application/json", "application/pdf")) }) {
+                            Icon(Icons.Rounded.AttachFile, contentDescription = "Attach file or PDF", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         IconButton(onClick = { imagePicker.launch("image/*") }) {
                             Icon(Icons.Rounded.Image, contentDescription = "Upload image", tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -808,15 +845,22 @@ fun ChatWorkspaceScreen(
                         )
                         IconButton(
                             onClick = {
-                                val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                    putExtra(
-                                        android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                                        android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-                                    )
-                                    putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Speak to JARVIS")
+                                voiceLoopActive = !voiceLoopActive
+                                if (voiceLoopActive) {
+                                    launchVoiceInput()
                                 }
-                                runCatching { voiceLauncher.launch(intent) }
-                                    .onFailure { onOpenAttachmentNotice("Speech recognition is not available on this device.") }
+                            }
+                        ) {
+                            Icon(
+                                Icons.Rounded.RecordVoiceOver,
+                                contentDescription = if (voiceLoopActive) "Stop hands-free voice mode" else "Start hands-free voice mode",
+                                tint = if (voiceLoopActive) JarvisCyan else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                voiceLoopActive = false
+                                launchVoiceInput()
                             }
                         ) {
                             Icon(Icons.Rounded.Mic, contentDescription = "Voice input", tint = MaterialTheme.colorScheme.onSurfaceVariant)

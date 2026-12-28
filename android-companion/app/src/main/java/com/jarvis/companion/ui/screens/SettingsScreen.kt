@@ -73,6 +73,8 @@ fun SettingsScreen(
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateInfo by remember { mutableStateOf<ReleaseInfo?>(null) }
     var updateError by remember { mutableStateOf<String?>(null) }
+    var downloadingUpdate by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf(0) }
 
     Column(
         modifier = Modifier
@@ -296,15 +298,48 @@ fun SettingsScreen(
                         }
                         OutlinedButton(
                             onClick = {
-                                AppUpdateChecker.openReleaseUrl(
-                                    context,
-                                    info.apkDownloadUrl ?: info.releaseUrl
-                                )
+                                if (downloadingUpdate) return@OutlinedButton
+                                val apkUrl = info.apkDownloadUrl
+                                if (apkUrl.isNullOrBlank()) {
+                                    AppUpdateChecker.openReleaseUrl(context, info.releaseUrl)
+                                    return@OutlinedButton
+                                }
+                                downloadingUpdate = true
+                                downloadProgress = 0
+                                updateError = null
+                                scope.launch {
+                                    val result = AppUpdateChecker.downloadAndInstallApk(
+                                        context = context,
+                                        apkUrl = apkUrl,
+                                        fileName = "JARVIS-AI-${info.tagName}.apk",
+                                        onProgress = { pct -> downloadProgress = pct }
+                                    )
+                                    result.onFailure { err ->
+                                        updateError = "${err.message ?: "In-app install failed."} Opening browser instead."
+                                        AppUpdateChecker.openReleaseUrl(context, apkUrl)
+                                    }
+                                    downloadingUpdate = false
+                                }
                             },
+                            enabled = !downloadingUpdate,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth().height(44.dp)
                         ) {
-                            Text("Download ${info.tagName}", color = JarvisCyan, fontWeight = FontWeight.SemiBold)
+                            if (downloadingUpdate) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    color = JarvisCyan,
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    if (downloadProgress > 0) "Downloading $downloadProgress%..." else "Downloading...",
+                                    color = JarvisCyan,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            } else {
+                                Text("Download & Install ${info.tagName}", color = JarvisCyan, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     } else {
                         Text(

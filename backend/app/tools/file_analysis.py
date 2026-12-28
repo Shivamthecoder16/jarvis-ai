@@ -1,4 +1,4 @@
-"""Safe file analysis tool for user-selected text, data, and code files (LOW risk)."""
+"""Safe file analysis tool for user-selected text, data, code, and PDF files (LOW risk)."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import csv
 import io
 import json
 import re
+import zlib
 from collections import Counter
 from typing import Any
 
@@ -29,6 +30,7 @@ _ALLOWED_EXTENSIONS = {
     ".sql",
     ".html",
     ".css",
+    ".pdf",
 }
 
 _STOP_WORDS = {
@@ -36,6 +38,57 @@ _STOP_WORDS = {
     "has", "had", "not", "but", "you", "your", "can", "will", "into", "about", "there",
     "their", "they", "them", "been", "also", "more", "when", "what", "which", "would",
 }
+
+
+def extract_pdf_text_bytes(raw: bytes, max_chars: int = 30000) -> tuple[str, int]:
+    """Extract text from PDF bytes using pypdf if installed, with a safe stdlib fallback.
+    Returns (extracted_text, page_count_estimate).
+    """
+    if not raw or not raw.startswith(b"%PDF"):
+        raise ValueError("Uploaded file is not a valid PDF.")
+
+    # 1. Preferred: pypdf / PyPDF2 when available
+    try:
+        import pypdf  # type: ignore
+        reader = pypdf.PdfReader(io.BytesIO(raw))
+        pages = []
+        for page in reader.pages[:40]:
+            t = (page.extract_text() or "").strip()
+            if t:
+                pages.append(t)
+        joined = "\n\n".join(pages)[:max_chars]
+        if joined.strip():
+            return joined, len(reader.pages)
+    except Exception:
+        pass
+
+    # 2. Pure-stdlib fallback: inflate FlateDecode streams and extract literal strings in (...) Tj / TJ
+    page_est = max(1, len(re.findall(rb"/Type\s*/Page\b", raw)))
+    chunks: list[str] = []
+    for match in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", raw, flags=re.S):
+        stream_data = match.group(1)
+        try:
+            decoded = zlib.decompress(stream_data)
+        except Exception:
+            decoded = stream_data
+        # Extract printable PDF text tokens
+        for tok in re.findall(rb"\(([^()\\]*(?:\\.[^()\\]*)*)\)\s*Tj", decoded):
+            s = tok.replace(rb"\n", b"\n").replace(rb"\(", b"(").replace(rb"\)", b")")
+            try:
+                txt = s.decode("latin-1", errors="ignore").strip()
+                if txt:
+                    chunks.append(txt)
+            except Exception:
+                continue
+        if sum(len(c) for c in chunks) >= max_chars:
+            break
+
+    extracted = re.sub(r"\s+", " ", " ".join(chunks)).strip()[:max_chars]
+    if not extracted:
+        raise ValueError(
+            "Could not extract readable text from this PDF (it may be scanned images or encrypted)."
+        )
+    return extracted, page_est
 
 
 def analyze_file_content(filename: str, content: str) -> dict[str, Any]:

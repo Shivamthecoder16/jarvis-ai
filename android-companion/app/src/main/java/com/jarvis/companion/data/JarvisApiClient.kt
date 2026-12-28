@@ -593,7 +593,9 @@ class JarvisApiClient(
         prompt: String,
         aspectRatio: String = "1:1",
         quality: String = "standard",
-        geminiApiKey: String? = null
+        geminiApiKey: String? = null,
+        inputImageBase64: String? = null,
+        inputImageMime: String = "image/png"
     ): Result<GeneratedImageResult> = withContext(Dispatchers.IO) {
         runCatching {
             val base = normalizeHttpsUrl(serverUrl)
@@ -601,6 +603,10 @@ class JarvisApiClient(
                 .put("prompt", prompt)
                 .put("aspect_ratio", aspectRatio)
                 .put("quality", quality)
+            if (!inputImageBase64.isNullOrBlank()) {
+                payload.put("input_image_base64", inputImageBase64)
+                payload.put("input_image_mime", inputImageMime)
+            }
             val reqBuilder = Request.Builder()
                 .url("$base/api/media/generate")
                 .post(payload.toString().toRequestBody(jsonMedia))
@@ -627,6 +633,33 @@ class JarvisApiClient(
                     mimeType = mime,
                     model = model
                 )
+            }
+        }
+    }
+
+    suspend fun verifyApiKey(
+        serverUrl: String,
+        provider: String,
+        apiKey: String
+    ): Result<Pair<Boolean, String>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = normalizeHttpsUrl(serverUrl)
+            val payload = JSONObject()
+                .put("provider", provider)
+                .put("api_key", apiKey)
+            val req = Request.Builder()
+                .url("$base/api/providers/verify")
+                .post(payload.toString().toRequestBody(jsonMedia))
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                val json = runCatching { JSONObject(body) }.getOrNull()
+                if (!resp.isSuccessful) {
+                    throw IllegalStateException("Verification failed (HTTP ${resp.code}).")
+                }
+                val ok = json?.optBoolean("ok", false) ?: false
+                val msg = json?.optString("message").orEmpty().ifBlank { if (ok) "Connected!" else "Key rejected." }
+                ok to msg
             }
         }
     }

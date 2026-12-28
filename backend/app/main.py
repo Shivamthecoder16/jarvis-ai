@@ -503,15 +503,28 @@ def create_app(app_settings: Settings | None = None, db_path: str | None = None)
     # --- File Upload Analysis ---
     @app.post("/api/files/analyze")
     async def analyze_upload(file: UploadFile = File(...)) -> dict[str, Any]:
+        from app.tools.file_analysis import extract_pdf_text_bytes
         raw = await file.read()
-        if len(raw) > cfg.max_file_bytes:
-            raise HTTPException(status_code=413, detail=f"File exceeds size limit ({cfg.max_file_bytes} bytes).")
+        max_bytes = max(cfg.max_file_bytes, 5 * 1024 * 1024)
+        if len(raw) > max_bytes:
+            raise HTTPException(status_code=413, detail=f"File exceeds size limit ({max_bytes} bytes).")
+        fname = file.filename or "upload.txt"
+        is_pdf = fname.lower().endswith(".pdf") or (raw[:4] == b"%PDF")
+        page_count: int | None = None
+        if is_pdf:
+            try:
+                content, page_count = extract_pdf_text_bytes(raw)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+        else:
+            try:
+                content = raw.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise HTTPException(status_code=400, detail="Only UTF-8 text/data/code or PDF files are supported.") from exc
         try:
-            content = raw.decode("utf-8")
-        except UnicodeDecodeError as exc:
-            raise HTTPException(status_code=400, detail="Only UTF-8 text/data/code files are supported.") from exc
-        try:
-            result = analyze_file_content(file.filename or "upload.txt", content)
+            result = analyze_file_content(fname, content)
+            if page_count is not None:
+                result["page_count"] = page_count
             result["content_preview_raw"] = content[:16000]
             return {"analysis": result}
         except ValueError as exc:
@@ -767,8 +780,19 @@ def create_app(app_settings: Settings | None = None, db_path: str | None = None)
     @app.post("/api/media/generate")
     def media_generate(
         payload: dict[str, Any],
+        request: Request,
         x_gemini_api_key: str | None = Header(default=None, alias="X-Gemini-API-Key"),
     ) -> dict[str, Any]:
+        from app.rate_limit import check_ai_rate_limit
+        client_ip = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip() or (
+            request.client.host if request.client else "unknown"
+        )
+        allowed, retry_after = check_ai_rate_limit(client_ip, kind="image")
+        if not allowed:
+            raise HTTPException(
+                status_code=429,
+                detail=f"Image rate limit reached. Please retry in {retry_after}s.",
+            )
         override_key = x_gemini_api_key.strip() if (cfg.allow_byok_header and x_gemini_api_key) else ""
         active_key = override_key or (cfg.gemini_api_key or "").strip()
         try:
@@ -778,9 +802,46 @@ def create_app(app_settings: Settings | None = None, db_path: str | None = None)
                 quality=str(payload.get("quality") or "standard"),
                 gemini_api_key=active_key,
                 timeout=max(cfg.llm_timeout_seconds, 45.0),
+                input_image_base64=str(payload.get("input_image_base64") or ""),
+                input_image_mime=str(payload.get("input_image_mime") or "image/png"),
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/providers/verify")
+    def verify_provider_key(payload: dict[str, Any]) -> dict[str, Any]:
+        """Real lightweight online check for user-supplied Gemini or OpenAI API keys."""
+        import urllib.error
+        import urllib.request
+        provider = str(payload.get("provider") or "").strip().lower()
+        api_key = str(payload.get("api_key") or "").strip()
+        if not api_key or len(api_key) < 16:
+            return {"ok": False, "status": "invalid", "message": "API key is empty or too short."}
+        if provider == "gemini":
+            req = urllib.request.Request(
+                "https://generativelanguage.googleapis.com/v1beta/models",
+                headers={"x-goog-api-key": api_key},
+                method="GET",
+            )
+        elif provider == "openai":
+            req = urllib.request.Request(
+                "https://api.openai.com/v1/models",
+                headers={"Authorization": f"Bearer {api_key}"},
+                method="GET",
+            )
+        else:
+            return {"ok": False, "status": "unsupported", "message": f"Online verification is not supported for '{provider}'."}
+        try:
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                if 200 <= resp.status < 300:
+                    return {"ok": True, "status": "connected", "message": f"Connected! {provider.title()} API key verified online."}
+                return {"ok": False, "status": "error", "message": f"Provider returned HTTP {resp.status}."}
+        except urllib.error.HTTPError as exc:
+            if exc.code in (401, 403):
+                return {"ok": False, "status": "invalid", "message": f"Key rejected by {provider.title()} (HTTP {exc.code}). Check the key and permissions."}
+            return {"ok": False, "status": "error", "message": f"{provider.title()} returned HTTP {exc.code}."}
+        except Exception as exc:
+            return {"ok": False, "status": "error", "message": f"Could not reach {provider.title()} servers: {exc}"}
 
     @app.post("/api/media/video/generate")
     def video_generate(payload: dict[str, Any]) -> dict[str, Any]:

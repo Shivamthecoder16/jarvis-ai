@@ -80,6 +80,34 @@ class LocalMemoryStore(context: Context) {
         return items.joinToString("\n") { "- [${it.category}] ${it.content}" }
     }
 
+    /**
+     * Automatically learns explicit user facts/preferences from natural chat messages.
+     * Avoids saving duplicates or very short/long noise.
+     */
+    fun autoLearnFromUserMessage(rawText: String): LocalMemoryItem? {
+        val text = rawText.trim()
+        if (text.length < 8 || text.length > 240) return null
+        val matchers = listOf(
+            "Fact" to Regex("^(?:please\\s+)?remember(?:\\s+that)?\\s+(.+)$", RegexOption.IGNORE_CASE),
+            "Profile" to Regex("^my\\s+name\\s+is\\s+([A-Za-z][A-Za-z .'-]{1,40})$", RegexOption.IGNORE_CASE),
+            "Preference" to Regex("^(?:i\\s+prefer|always\\s+answer|please\\s+always)\\s+(.+)$", RegexOption.IGNORE_CASE)
+        )
+        for ((category, regex) in matchers) {
+            val m = regex.matchEntire(text) ?: continue
+            val captured = m.groupValues.getOrNull(1)?.trim()?.trimEnd('.', '!') ?: continue
+            if (captured.length < 3) continue
+            val fact = when (category) {
+                "Profile" -> "User's name is $captured"
+                "Preference" -> text.replaceFirstChar { it.uppercase() }
+                else -> captured.replaceFirstChar { it.uppercase() }
+            }
+            val exists = listMemories().any { it.content.equals(fact, ignoreCase = true) }
+            if (exists) return null
+            return addMemory(fact, category)
+        }
+        return null
+    }
+
     private fun saveAll(items: List<LocalMemoryItem>) {
         val arr = JSONArray()
         items.forEach { m ->

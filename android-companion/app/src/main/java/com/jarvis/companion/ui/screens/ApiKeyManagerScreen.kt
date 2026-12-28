@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.jarvis.companion.data.AiProvider
 import com.jarvis.companion.data.ApiKeyStorage
 import com.jarvis.companion.data.ApiKeyValidator
+import com.jarvis.companion.data.JarvisApiClient
 import com.jarvis.companion.data.Phase1LocalOnlyProviderAdapter
 import com.jarvis.companion.data.ProviderConnectionStatus
 import com.jarvis.companion.ui.theme.JarvisAmber
@@ -57,11 +58,12 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ApiKeyManagerScreen() {
+fun ApiKeyManagerScreen(serverUrl: String = "") {
     SecureScreenEffect()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val storage = remember { ApiKeyStorage(context) }
+    val apiClient = remember { JarvisApiClient() }
 
     var selectedProvider by remember { mutableStateOf(storage.getSelectedProvider()) }
     var selectedModel by remember(selectedProvider) {
@@ -327,24 +329,62 @@ fun ApiKeyManagerScreen() {
             }
         }
 
-        // 5. Honest Test Configuration (Phase 1 does NOT activate external AI services)
+        // 5. Real online key verification via backend (falls back to local format check if offline/unset)
+        var testingKey by remember(selectedProvider) { mutableStateOf(false) }
         OutlinedButton(
             onClick = {
+                if (testingKey) return@OutlinedButton
                 scope.launch {
-                    val adapter = Phase1LocalOnlyProviderAdapter(selectedProvider)
+                    testingKey = true
                     val keyForCheck = if (selectedProvider.requiresApiKey) {
                         storage.readApiKeyForTest(selectedProvider)
                     } else null
-                    val result = adapter.testConfiguration(keyForCheck, selectedModel)
-                    status = result.status
-                    feedback = result.message
-                    feedbackIsError = result.status == ProviderConnectionStatus.NOT_CONFIGURED
+                    if (selectedProvider.requiresApiKey && keyForCheck.isNullOrBlank()) {
+                        status = ProviderConnectionStatus.NOT_CONFIGURED
+                        feedback = "No saved ${selectedProvider.displayName} API key found."
+                        feedbackIsError = true
+                    } else if (selectedProvider.requiresApiKey && serverUrl.isNotBlank()) {
+                        val formatErr = ApiKeyValidator.validateFormat(selectedProvider, keyForCheck.orEmpty())
+                        if (formatErr != null) {
+                            status = ProviderConnectionStatus.UNAVAILABLE
+                            feedback = formatErr
+                            feedbackIsError = true
+                        } else {
+                            feedback = "Verifying ${selectedProvider.displayName} key online..."
+                            feedbackIsError = false
+                            apiClient.verifyApiKey(serverUrl, selectedProvider.id, keyForCheck.orEmpty())
+                                .onSuccess { (ok, msg) ->
+                                    status = if (ok) ProviderConnectionStatus.CONNECTED else ProviderConnectionStatus.UNAVAILABLE
+                                    feedback = msg
+                                    feedbackIsError = !ok
+                                }
+                                .onFailure { err ->
+                                    val adapter = Phase1LocalOnlyProviderAdapter(selectedProvider)
+                                    val localResult = adapter.testConfiguration(keyForCheck, selectedModel)
+                                    status = localResult.status
+                                    feedback = "Offline check only (${err.message}). ${localResult.message}"
+                                    feedbackIsError = true
+                                }
+                        }
+                    } else {
+                        val adapter = Phase1LocalOnlyProviderAdapter(selectedProvider)
+                        val result = adapter.testConfiguration(keyForCheck, selectedModel)
+                        status = result.status
+                        feedback = result.message
+                        feedbackIsError = result.status == ProviderConnectionStatus.NOT_CONFIGURED
+                    }
+                    testingKey = false
                 }
             },
+            enabled = !testingKey,
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier.fillMaxWidth().height(48.dp)
         ) {
-            Text("Validate Key Format (Local Check)")
+            Text(
+                if (testingKey) "Verifying..."
+                else if (selectedProvider.requiresApiKey && serverUrl.isNotBlank()) "Test & Verify Key Online"
+                else "Validate Key Format (Local Check)"
+            )
         }
 
         if (!feedback.isNullOrBlank()) {
@@ -355,7 +395,11 @@ fun ApiKeyManagerScreen() {
             ) {
                 Text(
                     text = feedback.orEmpty(),
-                    color = if (feedbackIsError) JarvisRose else JarvisAmber,
+                    color = when {
+                        feedbackIsError -> JarvisRose
+                        status == ProviderConnectionStatus.CONNECTED -> JarvisEmerald
+                        else -> JarvisAmber
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(14.dp)
                 )

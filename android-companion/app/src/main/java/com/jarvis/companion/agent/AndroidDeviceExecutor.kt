@@ -418,6 +418,100 @@ class AndroidDeviceExecutor(private val context: Context) {
             return handleGlobalNav(cmdId, "back")
         }
 
+        // Proactive local reminders (AlarmManager + notification)
+        if (low.startsWith("remind me")) {
+            val scheduled = runCatching {
+                com.jarvis.companion.reminders.ReminderScheduler.parseAndSchedule(context, text)
+            }.getOrNull()
+            if (scheduled != null) {
+                val msg = "Reminder set for ${scheduled.displayTime}: \"${scheduled.message}\""
+                return result(cmdId, "reminder_set", true, "Reminders", "", msg)
+            }
+        }
+
+        // Flashlight / Torch toggle
+        if (Regex("^(?:turn\\s+|switch\\s+)?(?:on|enable)\\s+(?:the\\s+)?(?:flash\\s*light|torch)$").matches(low) ||
+            low in setOf("flashlight on", "torch on", "turn flashlight on", "turn torch on")) {
+            return handleFlashlight(cmdId, true)
+        }
+        if (Regex("^(?:turn\\s+|switch\\s+)?(?:off|disable)\\s+(?:the\\s+)?(?:flash\\s*light|torch)$").matches(low) ||
+            low in setOf("flashlight off", "torch off", "turn flashlight off", "turn torch off")) {
+            return handleFlashlight(cmdId, false)
+        }
+
+        // Volume controls
+        if (low in setOf("volume up", "increase volume", "turn up volume", "louder")) {
+            return handleVolume(cmdId, android.media.AudioManager.ADJUST_RAISE, "Volume increased.")
+        }
+        if (low in setOf("volume down", "decrease volume", "turn down volume", "quieter")) {
+            return handleVolume(cmdId, android.media.AudioManager.ADJUST_LOWER, "Volume decreased.")
+        }
+        if (low in setOf("mute", "mute volume", "silence")) {
+            return handleVolume(cmdId, android.media.AudioManager.ADJUST_MUTE, "Volume muted.")
+        }
+        if (low in setOf("unmute", "unmute volume")) {
+            return handleVolume(cmdId, android.media.AudioManager.ADJUST_UNMUTE, "Volume unmuted.")
+        }
+
+        // Set Alarm: "set alarm for 7:30 am" / "set an alarm at 6 pm"
+        val alarmMatch = Regex("^(?:set|create)\\s+(?:an?\\s+)?alarm\\s+(?:for|at)\\s+(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?(?:\\s+(?:called|labeled|for)\\s+(.+))?$").find(low)
+        if (alarmMatch != null) {
+            var hour = alarmMatch.groupValues[1].toIntOrNull() ?: 7
+            val minute = alarmMatch.groupValues[2].toIntOrNull() ?: 0
+            val ampm = alarmMatch.groupValues[3]
+            val label = alarmMatch.groupValues[4].trim().ifBlank { "JARVIS Alarm" }
+            if (ampm == "pm" && hour in 1..11) hour += 12
+            if (ampm == "am" && hour == 12) hour = 0
+            if (hour in 0..23 && minute in 0..59) {
+                return handleSetAlarm(cmdId, hour, minute, label)
+            }
+        }
+
+        // Set Timer: "set a timer for 5 minutes" / "timer 30 seconds"
+        val timerMatch = Regex("^(?:set\\s+(?:a\\s+)?)?timer\\s+(?:for\\s+)?(\\d+)\\s*(second|seconds|sec|secs|minute|minutes|min|mins|hour|hours|hr|hrs)(?:\\s+(.+))?$").find(low)
+        if (timerMatch != null) {
+            val amount = timerMatch.groupValues[1].toIntOrNull() ?: 0
+            val unit = timerMatch.groupValues[2]
+            val label = timerMatch.groupValues[3].trim().ifBlank { "JARVIS Timer" }
+            val seconds = when {
+                unit.startsWith("sec") -> amount
+                unit.startsWith("min") -> amount * 60
+                else -> amount * 3600
+            }
+            if (seconds > 0) {
+                return handleSetTimer(cmdId, seconds, label)
+            }
+        }
+
+        // Calendar Event draft: "add event <title>" / "schedule meeting <title>"
+        val calMatch = Regex("^(?:add|create|schedule)\\s+(?:a\\s+)?(?:calendar\\s+)?(?:event|meeting|appointment)(?:\\s+(?:called|titled|for))?\\s+(.+)$").find(low)
+        if (calMatch != null) {
+            val title = calMatch.groupValues[1].trim().replaceFirstChar { it.uppercase() }
+            if (title.isNotEmpty()) {
+                return handleAddCalendarEvent(cmdId, title)
+            }
+        }
+
+        // WhatsApp draft (safe: opens WhatsApp draft, user taps Send)
+        val waMatch = Regex("^(?:whatsapp|send\\s+whatsapp(?:\\s+message)?\\s+to)\\s+(\\+?[\\d\\s-]{7,})\\s+(.+)$").find(low)
+        if (waMatch != null) {
+            val num = waMatch.groupValues[1].filter { it.isDigit() }
+            val body = waMatch.groupValues[2].trim()
+            if (num.length >= 7 && body.isNotEmpty()) {
+                return handleOpenWhatsAppDraft(cmdId, num, body)
+            }
+        }
+
+        // SMS draft (safe: opens SMS app draft, user taps Send)
+        val smsMatch = Regex("^(?:text|sms|send\\s+(?:a\\s+)?(?:sms|text|message)(?:\\s+to)?)\\s+(\\+?[\\d\\s-]{7,})\\s+(.+)$").find(low)
+        if (smsMatch != null) {
+            val num = smsMatch.groupValues[1].filter { it.isDigit() || it == '+' }
+            val body = smsMatch.groupValues[2].trim()
+            if (num.length >= 7 && body.isNotEmpty()) {
+                return handleOpenSmsDraft(cmdId, num, body)
+            }
+        }
+
         // Direct YouTube search (instant, zero pairing, works with or without Accessibility)
         val ytMatch = Regex("^(?:open|launch|start)?\\s*(?:youtube|yt)\\s+(?:and\\s+|then\\s+)?search(?:\\s+for)?\\s+(.+)$").find(low)
             ?: Regex("^search\\s+(?:youtube|yt)\\s+(?:for\\s+)?(.+)$").find(low)
@@ -596,6 +690,106 @@ class AndroidDeviceExecutor(private val context: Context) {
             if (!error.isNullOrBlank()) {
                 put("error", error)
             }
+        }
+    }
+
+    private fun handleFlashlight(commandId: String, on: Boolean): JSONObject {
+        return runCatching {
+            val camManager = context.getSystemService(Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager
+            val cameraId = camManager.cameraIdList.firstOrNull { id ->
+                val chars = camManager.getCameraCharacteristics(id)
+                chars.get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            } ?: return result(commandId, "failed", false, "Flashlight", "", "No flashlight available on this device.")
+            camManager.setTorchMode(cameraId, on)
+            result(commandId, "completed", true, "Flashlight", "", if (on) "Flashlight turned on." else "Flashlight turned off.")
+        }.getOrElse {
+            result(commandId, "failed", false, "Flashlight", "", "Could not toggle flashlight.", error = it.message)
+        }
+    }
+
+    private fun handleVolume(commandId: String, direction: Int, okMessage: String): JSONObject {
+        return runCatching {
+            val audio = context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+            audio.adjustStreamVolume(
+                android.media.AudioManager.STREAM_MUSIC,
+                direction,
+                android.media.AudioManager.FLAG_SHOW_UI
+            )
+            result(commandId, "completed", true, "Volume", "", okMessage)
+        }.getOrElse {
+            result(commandId, "failed", false, "Volume", "", "Could not adjust volume.", error = it.message)
+        }
+    }
+
+    private fun handleSetAlarm(commandId: String, hour: Int, minute: Int, label: String): JSONObject {
+        return runCatching {
+            val intent = Intent(android.provider.AlarmClock.ACTION_SET_ALARM).apply {
+                putExtra(android.provider.AlarmClock.EXTRA_HOUR, hour)
+                putExtra(android.provider.AlarmClock.EXTRA_MINUTES, minute)
+                putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, label)
+                putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, false)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            val mm = minute.toString().padStart(2, '0')
+            result(commandId, "launched", true, "Clock", "", "Opening Clock to set alarm for $hour:$mm ($label).")
+        }.getOrElse {
+            result(commandId, "failed", false, "Clock", "", "Could not open Clock app to set alarm.", error = it.message)
+        }
+    }
+
+    private fun handleSetTimer(commandId: String, seconds: Int, label: String): JSONObject {
+        return runCatching {
+            val intent = Intent(android.provider.AlarmClock.ACTION_SET_TIMER).apply {
+                putExtra(android.provider.AlarmClock.EXTRA_LENGTH, seconds)
+                putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, label)
+                putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, false)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            result(commandId, "launched", true, "Clock", "", "Starting ${seconds}s timer ($label).")
+        }.getOrElse {
+            result(commandId, "failed", false, "Clock", "", "Could not start timer.", error = it.message)
+        }
+    }
+
+    private fun handleAddCalendarEvent(commandId: String, title: String): JSONObject {
+        return runCatching {
+            val intent = Intent(Intent.ACTION_INSERT).apply {
+                data = android.provider.CalendarContract.Events.CONTENT_URI
+                putExtra(android.provider.CalendarContract.Events.TITLE, title)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            result(commandId, "launched", true, "Calendar", "", "Opening Calendar to add event \"$title\".")
+        }.getOrElse {
+            result(commandId, "failed", false, "Calendar", "", "Could not open Calendar app.", error = it.message)
+        }
+    }
+
+    private fun handleOpenWhatsAppDraft(commandId: String, phoneDigits: String, message: String): JSONObject {
+        return runCatching {
+            val url = "https://wa.me/$phoneDigits?text=${Uri.encode(message)}"
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            result(commandId, "launched", true, "WhatsApp", "com.whatsapp", "Opened WhatsApp draft — tap Send when ready.")
+        }.getOrElse {
+            result(commandId, "failed", false, "WhatsApp", "com.whatsapp", "Could not open WhatsApp draft.", error = it.message)
+        }
+    }
+
+    private fun handleOpenSmsDraft(commandId: String, phone: String, message: String): JSONObject {
+        return runCatching {
+            val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(phone)}")).apply {
+                putExtra("sms_body", message)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            result(commandId, "launched", true, "Messages", "", "Opened SMS draft — tap Send when ready.")
+        }.getOrElse {
+            result(commandId, "failed", false, "Messages", "", "Could not open SMS draft.", error = it.message)
         }
     }
 }

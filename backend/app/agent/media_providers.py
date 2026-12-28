@@ -77,13 +77,25 @@ class MediaGenerationService:
             },
         }
 
-    def _build_multipart(self, fields: list[tuple[str, str]]) -> tuple[bytes, str]:
+    def _build_multipart(
+        self,
+        fields: list[tuple[str, str]],
+        files: list[tuple[str, str, str, bytes]] | None = None,
+    ) -> tuple[bytes, str]:
         boundary = f"----JarvisBoundary{uuid.uuid4().hex}"
         chunks: list[bytes] = []
         for name, value in fields:
             chunks.append(f"--{boundary}\r\n".encode("utf-8"))
             chunks.append(f'Content-Disposition: form-data; name="{name}"\r\n\r\n'.encode("utf-8"))
             chunks.append(f"{value}\r\n".encode("utf-8"))
+        for name, filename, mime, data in (files or []):
+            chunks.append(f"--{boundary}\r\n".encode("utf-8"))
+            chunks.append(
+                f'Content-Disposition: form-data; name="{name}"; filename="{filename}"\r\n'
+                f"Content-Type: {mime}\r\n\r\n".encode("utf-8")
+            )
+            chunks.append(data)
+            chunks.append(b"\r\n")
         chunks.append(f"--{boundary}--\r\n".encode("utf-8"))
         return b"".join(chunks), f"multipart/form-data; boundary={boundary}"
 
@@ -92,8 +104,11 @@ class MediaGenerationService:
         clean_prompt: str,
         ratio: str,
         timeout: float = 45.0,
+        input_image_base64: str = "",
+        input_image_mime: str = "image/png",
     ) -> dict[str, Any] | None:
         """Call Cloudflare Workers AI FLUX.2 [klein] 4B (free tier, no credit card).
+        Supports optional image-to-image editing via input_image_0.
         Returns None on missing credentials or quota/availability errors so caller can fall back.
         """
         import base64
@@ -116,11 +131,27 @@ class MediaGenerationService:
         model = (os.getenv("CLOUDFLARE_IMAGE_MODEL") or "@cf/black-forest-labs/flux-2-klein-4b").strip()
         url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}"
 
-        body, content_type = self._build_multipart([
-            ("prompt", clean_prompt[:1000]),
-            ("width", str(w)),
-            ("height", str(h)),
-        ])
+        files: list[tuple[str, str, str, bytes]] = []
+        raw_ref = (input_image_base64 or "").strip()
+        if raw_ref:
+            if raw_ref.startswith("data:") and "," in raw_ref:
+                raw_ref = raw_ref.split(",", 1)[1]
+            try:
+                ref_bytes = base64.b64decode(raw_ref)
+                if 0 < len(ref_bytes) <= 4 * 1024 * 1024:
+                    ext = "jpg" if "jpeg" in (input_image_mime or "").lower() else "png"
+                    files.append(("input_image_0", f"reference.{ext}", input_image_mime or "image/png", ref_bytes))
+            except Exception:
+                pass
+
+        body, content_type = self._build_multipart(
+            [
+                ("prompt", clean_prompt[:1000]),
+                ("width", str(w)),
+                ("height", str(h)),
+            ],
+            files=files,
+        )
         req = urllib.request.Request(
             url,
             data=body,
@@ -262,6 +293,8 @@ class MediaGenerationService:
         quality: str = "standard",
         gemini_api_key: str = "",
         timeout: float = 45.0,
+        input_image_base64: str = "",
+        input_image_mime: str = "image/png",
     ) -> dict[str, Any]:
         import json
         import urllib.error
@@ -272,8 +305,14 @@ class MediaGenerationService:
             raise ValueError("Image prompt cannot be empty.")
         ratio = aspect_ratio if aspect_ratio in ALLOWED_ASPECT_RATIOS else "1:1"
 
-        # 1. Best 100% free option: Cloudflare Workers AI (FLUX.2 [klein] 4B)
-        cf_result = self._generate_with_cloudflare(clean_prompt, ratio, timeout=timeout)
+        # 1. Best 100% free option: Cloudflare Workers AI (FLUX.2 [klein] 4B — supports editing!)
+        cf_result = self._generate_with_cloudflare(
+            clean_prompt,
+            ratio,
+            timeout=timeout,
+            input_image_base64=input_image_base64,
+            input_image_mime=input_image_mime,
+        )
         if cf_result is not None:
             return cf_result
 
