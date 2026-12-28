@@ -55,10 +55,11 @@ class MediaGenerationService:
         has_gemini = bool((os.getenv("GEMINI_API_KEY") or "").strip())
         return {
             "image_generation": {
-                "available": has_openai or has_gemini,
+                "available": True,
                 "providers": {
                     "openai": has_openai,
                     "gemini": has_gemini,
+                    "pollinations": True,
                 },
                 "aspect_ratios": list(ALLOWED_ASPECT_RATIOS),
             },
@@ -70,6 +71,88 @@ class MediaGenerationService:
                 "note": "No video generation provider is currently connected.",
             },
         }
+
+    def _generate_with_pollinations(
+        self,
+        clean_prompt: str,
+        ratio: str,
+        timeout: float = 45.0,
+    ) -> dict[str, Any]:
+        import base64
+        import random
+        import urllib.error
+        import urllib.parse
+        import urllib.request
+
+        dims = {
+            "1:1": (1024, 1024),
+            "16:9": (1280, 720),
+            "9:16": (720, 1280),
+            "4:3": (1024, 768),
+            "3:4": (768, 1024),
+        }
+        w, h = dims.get(ratio, (1024, 1024))
+        seed = random.randint(1, 2_147_483_647)
+        encoded = urllib.parse.quote(clean_prompt[:500], safe="")
+        url = f"https://image.pollinations.ai/prompt/{encoded}?width={w}&height={h}&nologo=true&seed={seed}"
+        req = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": "JARVIS-AI/1.0 (+https://github.com/Shivamthecoder16/jarvis-ai)",
+                "Accept": "image/*",
+            },
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                ctype = (resp.headers.get("Content-Type") or "image/jpeg").split(";", 1)[0].strip().lower()
+                raw = resp.read()
+            if not ctype.startswith("image/") or len(raw) < 1024:
+                return {
+                    "ok": False,
+                    "status": "provider_error",
+                    "is_simulated": False,
+                    "provider": "pollinations",
+                    "model": "flux",
+                    "prompt": clean_prompt[:300],
+                    "aspect_ratio": ratio,
+                    "message": "Free image service did not return a valid image. Please try again in a moment.",
+                }
+            return {
+                "ok": True,
+                "status": "completed",
+                "is_simulated": False,
+                "provider": "pollinations",
+                "model": "pollinations-flux",
+                "prompt": clean_prompt[:300],
+                "aspect_ratio": ratio,
+                "mime_type": ctype,
+                "image_base64": base64.b64encode(raw).decode("ascii"),
+                "caption": "",
+                "message": f"Generated image for: {clean_prompt[:120]}",
+            }
+        except urllib.error.HTTPError as exc:
+            return {
+                "ok": False,
+                "status": "provider_error",
+                "is_simulated": False,
+                "provider": "pollinations",
+                "model": "pollinations-flux",
+                "prompt": clean_prompt[:300],
+                "aspect_ratio": ratio,
+                "message": f"Image generation temporarily unavailable (HTTP {exc.code}). Please try again shortly.",
+            }
+        except Exception as exc:
+            return {
+                "ok": False,
+                "status": "provider_error",
+                "is_simulated": False,
+                "provider": "pollinations",
+                "model": "pollinations-flux",
+                "prompt": clean_prompt[:300],
+                "aspect_ratio": ratio,
+                "message": f"Could not generate image right now: {exc}",
+            }
 
     def generate_image(
         self,
@@ -88,20 +171,12 @@ class MediaGenerationService:
             raise ValueError("Image prompt cannot be empty.")
         ratio = aspect_ratio if aspect_ratio in ALLOWED_ASPECT_RATIOS else "1:1"
         active_key = (gemini_api_key or "").strip() or (os.getenv("GEMINI_API_KEY") or "").strip()
-        if not active_key:
-            return {
-                "ok": False,
-                "status": "provider_not_configured",
-                "is_simulated": False,
-                "prompt": clean_prompt[:300],
-                "aspect_ratio": ratio,
-                "quality": quality,
-                "message": (
-                    "Image generation requires a Gemini API key. Add one in API Keys "
-                    "or configure GEMINI_API_KEY on the server."
-                ),
-            }
 
+        # Use free Pollinations.ai immediately when no Gemini key is set
+        if not active_key:
+            return self._generate_with_pollinations(clean_prompt, ratio, timeout=timeout)
+
+        # Try Gemini image generation first when a key is configured
         model = (os.getenv("GEMINI_IMAGE_MODEL") or "gemini-2.5-flash-image").strip()
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         payload: dict[str, Any] = {
@@ -139,17 +214,7 @@ class MediaGenerationService:
                     mime_type = str(inline.get("mimeType") or inline.get("mime_type") or "image/png")
 
             if not image_b64:
-                fallback_text = "\n".join(texts).strip()
-                return {
-                    "ok": False,
-                    "status": "empty_image",
-                    "is_simulated": False,
-                    "provider": "gemini",
-                    "model": model,
-                    "prompt": clean_prompt[:300],
-                    "aspect_ratio": ratio,
-                    "message": fallback_text or "Gemini returned no image for this prompt. Try a different description.",
-                }
+                return self._generate_with_pollinations(clean_prompt, ratio, timeout=timeout)
 
             caption = "\n".join(texts).strip()
             return {
@@ -166,13 +231,9 @@ class MediaGenerationService:
                 "message": caption or f"Generated image for: {clean_prompt[:120]}",
             }
         except urllib.error.HTTPError as exc:
-            detail = exc.reason
-            try:
-                body = json.loads(exc.read().decode("utf-8", errors="replace"))
-                if isinstance(body, dict) and isinstance(body.get("error"), dict):
-                    detail = body["error"].get("message") or detail
-            except Exception:
-                pass
+            # Free-tier Gemini keys return 429 (limit: 0) or 403/404 for image models -> use free Pollinations fallback
+            if exc.code in (403, 404, 429):
+                return self._generate_with_pollinations(clean_prompt, ratio, timeout=timeout)
             return {
                 "ok": False,
                 "status": "provider_error",
@@ -181,19 +242,10 @@ class MediaGenerationService:
                 "model": model,
                 "prompt": clean_prompt[:300],
                 "aspect_ratio": ratio,
-                "message": f"Image generation failed (HTTP {exc.code}): {detail}",
+                "message": f"Image generation failed (HTTP {exc.code}). Please try again.",
             }
-        except Exception as exc:
-            return {
-                "ok": False,
-                "status": "provider_error",
-                "is_simulated": False,
-                "provider": "gemini",
-                "model": model,
-                "prompt": clean_prompt[:300],
-                "aspect_ratio": ratio,
-                "message": f"Image generation failed: {exc}",
-            }
+        except Exception:
+            return self._generate_with_pollinations(clean_prompt, ratio, timeout=timeout)
 
     def create_video_job(
         self,
