@@ -147,6 +147,8 @@ fun JarvisCompanionApp() {
     var chatMessages by remember { mutableStateOf<List<AgentChatEntry>>(emptyList()) }
     var streamingText by remember { mutableStateOf("") }
     var streamingStatus by remember { mutableStateOf<String?>(null) }
+    var lastAttachedImageBase64 by remember { mutableStateOf<String?>(null) }
+    var lastAttachedImageMime by remember { mutableStateOf<String?>(null) }
     var isStreaming by remember { mutableStateOf(false) }
     var streamJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val uiPrefs = remember { com.jarvis.companion.data.UiPreferencesStore(context) }
@@ -512,16 +514,20 @@ fun JarvisCompanionApp() {
                                         refreshConversations()
                                     }
 
-                                    // Handle image generation requests directly via /api/media/generate
-                                    val imagePrompt = extractImagePrompt(cleanText)
+                                    // Handle image generation & image-to-image editing via /api/media/generate
+                                    val editPrompt = if (lastAttachedImageBase64 != null) extractImageEditPrompt(cleanText) else null
+                                    val imagePrompt = editPrompt ?: extractImagePrompt(cleanText)
                                     if (imagePrompt != null) {
-                                        streamingStatus = "Generating image..."
+                                        val isEdit = editPrompt != null
+                                        streamingStatus = if (isEdit) "Editing image..." else "Generating image..."
                                         val geminiKey = keyStorage.readApiKeyForTest(AiProvider.GEMINI)
                                         api.generateImage(
                                             serverUrl = activeServerUrl,
                                             prompt = imagePrompt,
                                             aspectRatio = "1:1",
-                                            geminiApiKey = geminiKey
+                                            geminiApiKey = geminiKey,
+                                            inputImageBase64 = if (isEdit) lastAttachedImageBase64 else null,
+                                            inputImageMime = if (isEdit) (lastAttachedImageMime ?: "image/png") else "image/png"
                                         ).onSuccess { imgRes ->
                                             val entry = AgentChatEntry(
                                                 role = "assistant",
@@ -952,8 +958,96 @@ fun JarvisCompanionApp() {
                                 }
                             }
                         },
+                        onAttachBinaryFile = { fileName, bytes, mimeType ->
+                            if (isStreaming) return@ChatWorkspaceScreen
+                            isStreaming = true
+                            streamingText = ""
+                            streamingStatus = "Extracting text from $fileName..."
+                            streamJob = scope.launch {
+                                try {
+                                    workspaceError = null
+                                    val modelId = selectedModel?.id
+                                    val providerId = selectedModel?.provider ?: "gemini"
+                                    val convId = activeConversationId ?: run {
+                                        val created = localConvStore.createConversation("PDF: $fileName", modelId.orEmpty())
+                                        activeConversationId = created.id
+                                        refreshConversations()
+                                        created.id
+                                    }
+                                    chatMessages = chatMessages + AgentChatEntry(role = "user", content = "[PDF attached: $fileName]")
+                                    if (convId.startsWith("local_")) {
+                                        localConvStore.saveMessages(convId, chatMessages, modelId)
+                                    }
+                                    val extractResult = api.analyzeFile(activeServerUrl, fileName, bytes, mimeType)
+                                    val extracted = extractResult.getOrElse { err ->
+                                        if (err !is kotlinx.coroutines.CancellationException) {
+                                            workspaceError = err.message ?: "Failed to read PDF."
+                                        }
+                                        return@launch
+                                    }
+                                    val pdfText = extracted.first.trim()
+                                    val pageCount = extracted.second
+                                    if (pdfText.isBlank()) {
+                                        chatMessages = chatMessages + AgentChatEntry(
+                                            role = "assistant",
+                                            content = "I opened **$fileName**, but no selectable text was found (it may be a scanned image PDF).",
+                                            mode = "info"
+                                        )
+                                        if (convId.startsWith("local_")) {
+                                            localConvStore.saveMessages(convId, chatMessages, modelId)
+                                            refreshConversations()
+                                        }
+                                        return@launch
+                                    }
+                                    val pageNote = if (pageCount != null && pageCount > 0) " ($pageCount pages)" else ""
+                                    streamingStatus = "Summarizing $fileName$pageNote..."
+                                    var resolvedMode = "chat"
+                                    val localExecNotes = mutableListOf<String>()
+                                    api.streamChat(
+                                        serverUrl = activeServerUrl,
+                                        token = "",
+                                        message = "Summarize this PDF document$pageNote clearly and highlight key takeaways.",
+                                        history = chatMessages.dropLast(1).takeLast(6),
+                                        mode = "chat",
+                                        provider = providerId,
+                                        model = modelId,
+                                        fileName = fileName,
+                                        fileContent = pdfText.take(16000),
+                                        memoryContext = localMemoryStore.buildContextSnippet(),
+                                        onStatus = { streamingStatus = it },
+                                        onDelta = { streamingText += it },
+                                        onModeResolved = { m -> resolvedMode = m },
+                                        onDeviceAction = { cmdId, actType, actPayload ->
+                                            val execRes = deviceExecutor.execute(cmdId, actType, actPayload)
+                                            val ok = execRes.optBoolean("ok", false)
+                                            val msg = if (ok) execRes.optString("message") else execRes.optString("error").ifBlank { execRes.optString("message") }
+                                            if (msg.isNotBlank()) localExecNotes.add(msg)
+                                        }
+                                    ).onSuccess { reply ->
+                                        val finalReply = if (localExecNotes.isNotEmpty()) localExecNotes.joinToString("\n") else reply
+                                        chatMessages = chatMessages + AgentChatEntry(role = "assistant", content = finalReply, mode = resolvedMode)
+                                        if (autoSpeak && finalReply.isNotBlank()) ttsHelper.speak(finalReply)
+                                        if (convId.startsWith("local_")) {
+                                            localConvStore.saveMessages(convId, chatMessages, modelId)
+                                            refreshConversations()
+                                        }
+                                    }.onFailure { err ->
+                                        if (err !is kotlinx.coroutines.CancellationException) {
+                                            workspaceError = err.message ?: "Failed to summarize PDF."
+                                        }
+                                    }
+                                } finally {
+                                    streamingText = ""
+                                    streamingStatus = null
+                                    isStreaming = false
+                                    streamJob = null
+                                }
+                            }
+                        },
                         onAttachImageBase64 = { b64, mime ->
                             if (isStreaming) return@ChatWorkspaceScreen
+                            lastAttachedImageBase64 = b64
+                            lastAttachedImageMime = mime
                             isStreaming = true
                             streamingStatus = "Analyzing image..."
                             streamJob = scope.launch {
@@ -1431,4 +1525,15 @@ private fun extractImagePrompt(text: String): String? {
         if (p.length >= 3) return p
     }
     return null
+}
+
+private fun extractImageEditPrompt(text: String): String? {
+    val clean = text.trim()
+    if (clean.isEmpty()) return null
+    val patterns = listOf(
+        Regex("^/edit\\s+(.+)$", RegexOption.IGNORE_CASE),
+        Regex("^(?:edit|modify|transform|restyle|change|replace|remove|add)\\s+(?:this|the)\\s+(?:image|photo|picture|background)\\b.*$", RegexOption.IGNORE_CASE),
+        Regex("^(?:make|turn)\\s+(?:this|it)(?:\\s+(?:image|photo|picture))?\\s+.+$", RegexOption.IGNORE_CASE)
+    )
+    return if (patterns.any { it.matches(clean) }) clean else null
 }

@@ -135,6 +135,7 @@ fun ChatWorkspaceScreen(
     onOpenAttachmentNotice: (String) -> Unit,
     onReplanGoal: (String) -> Unit = {},
     onAttachFileContent: (fileName: String, content: String) -> Unit = { _, _ -> },
+    onAttachBinaryFile: (fileName: String, bytes: ByteArray, mimeType: String) -> Unit = { _, _, _ -> },
     onAttachImageBase64: (base64: String, mimeType: String) -> Unit = { _, _ -> },
     screenUseArmed: Boolean = false,
     onStopScreenUse: () -> Unit = {},
@@ -156,9 +157,31 @@ fun ChatWorkspaceScreen(
     ) { uri ->
         if (uri != null) {
             runCatching {
-                val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
-                val name = uri.lastPathSegment?.substringAfterLast('/') ?: "attachment.txt"
-                onAttachFileContent(name, text.take(12000))
+                val mime = context.contentResolver.getType(uri).orEmpty()
+                val displayName = context.contentResolver.query(
+                    uri,
+                    arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "attachment.txt"
+                val isPdf = mime.equals("application/pdf", ignoreCase = true) ||
+                    displayName.lowercase().endsWith(".pdf")
+                if (isPdf) {
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+                    if (bytes.isEmpty()) {
+                        onOpenAttachmentNotice("Selected PDF is empty.")
+                    } else if (bytes.size > 5 * 1024 * 1024) {
+                        onOpenAttachmentNotice("PDF is larger than 5 MB limit.")
+                    } else {
+                        onAttachBinaryFile(displayName, bytes, "application/pdf")
+                    }
+                } else {
+                    val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    onAttachFileContent(displayName, text.take(12000))
+                }
             }.onFailure {
                 onOpenAttachmentNotice("Could not read file: ${it.message}")
             }

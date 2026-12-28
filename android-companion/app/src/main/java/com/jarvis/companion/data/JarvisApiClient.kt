@@ -664,6 +664,46 @@ class JarvisApiClient(
         }
     }
 
+    /**
+     * Uploads a PDF (or UTF-8 file) to POST /api/files/analyze and returns
+     * Pair(extractedText, optionalPageCount).
+     */
+    suspend fun analyzeFile(
+        serverUrl: String,
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String = "application/pdf"
+    ): Result<Pair<String, Int?>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = normalizeHttpsUrl(serverUrl)
+            val safeMime = mimeType.ifBlank { "application/octet-stream" }
+            val fileBody = bytes.toRequestBody(safeMime.toMediaType())
+            val multipart = okhttp3.MultipartBody.Builder()
+                .setType(okhttp3.MultipartBody.FORM)
+                .addFormDataPart("file", fileName.ifBlank { "document.pdf" }, fileBody)
+                .build()
+            val req = Request.Builder()
+                .url("$base/api/files/analyze")
+                .post(multipart)
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                val json = runCatching { JSONObject(body) }.getOrNull()
+                if (!resp.isSuccessful) {
+                    val detail = json?.optString("detail").orEmpty()
+                    throw IllegalStateException(detail.ifBlank { "File analysis failed (HTTP ${resp.code})." })
+                }
+                val analysis = json?.optJSONObject("analysis")
+                    ?: throw IllegalStateException("Empty file analysis response.")
+                val text = analysis.optString("content_preview_raw").orEmpty()
+                val pages = if (analysis.has("page_count") && !analysis.isNull("page_count")) {
+                    analysis.optInt("page_count")
+                } else null
+                text to pages
+            }
+        }
+    }
+
     suspend fun generateVideo(
         serverUrl: String,
         prompt: String,
