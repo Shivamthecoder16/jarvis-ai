@@ -1003,12 +1003,11 @@ fun JarvisCompanionApp() {
                                     streamingStatus = "Summarizing $fileName$pageNote..."
                                     var resolvedMode = "chat"
                                     val localExecNotes = mutableListOf<String>()
+                                    val geminiKey = keyStorage.readApiKeyForTest(AiProvider.GEMINI)
                                     api.streamChat(
                                         serverUrl = activeServerUrl,
-                                        token = "",
                                         message = "Summarize this PDF document$pageNote clearly and highlight key takeaways.",
-                                        history = chatMessages.dropLast(1).takeLast(6),
-                                        mode = "chat",
+                                        geminiApiKey = geminiKey,
                                         provider = providerId,
                                         model = modelId,
                                         fileName = fileName,
