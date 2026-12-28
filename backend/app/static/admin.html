@@ -6,52 +6,74 @@
 <title>JARVIS — Admin Console</title>
 <style>
   :root {
-    --bg: #05050a;
-    --glass: rgba(18, 18, 30, 0.62);
-    --glass-strong: rgba(24, 24, 40, 0.78);
-    --border: rgba(255, 255, 255, 0.12);
-    --border-soft: rgba(255, 255, 255, 0.07);
-    --text: #f3f4fa;
-    --muted: #9aa0b8;
-    --violet: #9b6dff;
-    --cyan: #38d9f5;
-    --magenta: #ec4899;
+    --bg: #03040a;
+    --glass: rgba(10, 16, 34, 0.72);
+    --glass-strong: rgba(14, 22, 46, 0.84);
+    --border: rgba(165, 180, 252, 0.20);
+    --border-soft: rgba(165, 180, 252, 0.10);
+    --text: #f8faff;
+    --muted: #9ba8c7;
+    --blue: #2563eb;
+    --violet: #6366f1;
+    --purple: #7c3aed;
+    --cyan: #38bdf8;
     --ok: #34d399;
     --warn: #fbbf24;
     --err: #fb7185;
-    --radius: 16px;
+    --radius: 18px;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; background: var(--bg); color: var(--text); font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; overflow-x: hidden; }
 
-  /* Seamless animated aurora ribbons */
-  .aurora { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: radial-gradient(ellipse at 18% 12%, rgba(155,109,255,0.22), transparent 52%), radial-gradient(ellipse at 82% 85%, rgba(56,217,245,0.18), transparent 50%), radial-gradient(ellipse at 65% 22%, rgba(236,72,153,0.16), transparent 48%), #05050a; }
-  .ribbon { position: absolute; width: 120vw; height: 42vh; left: -10vw; filter: blur(64px); opacity: 0.36; border-radius: 50%; animation: drift 22s ease-in-out infinite alternate; will-change: transform; }
-  .r1 { top: -8vh; background: linear-gradient(90deg, rgba(155,109,255,0.7), rgba(236,72,153,0.6), rgba(56,217,245,0.45)); }
-  .r2 { bottom: -12vh; background: linear-gradient(90deg, rgba(56,217,245,0.55), rgba(99,102,241,0.6), rgba(155,109,255,0.45)); animation-duration: 28s; animation-direction: alternate-reverse; }
+  /* Obsidian top with bottom cobalt -> indigo -> aqua aurora glow */
+  .aurora {
+    position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none;
+    background:
+      radial-gradient(62% 52% at 50% 102%, rgba(37, 99, 235, 0.44), transparent 72%),
+      radial-gradient(46% 42% at 14% 96%, rgba(124, 58, 237, 0.30), transparent 70%),
+      radial-gradient(44% 38% at 88% 95%, rgba(56, 189, 248, 0.26), transparent 70%),
+      radial-gradient(40% 34% at 50% 18%, rgba(37, 99, 235, 0.08), transparent 70%),
+      #03040a;
+  }
+  .ribbon { position: absolute; width: 120vw; height: 38vh; left: -10vw; filter: blur(72px); opacity: 0.28; border-radius: 50%; animation: drift 24s ease-in-out infinite alternate; will-change: transform; }
+  .r1 { bottom: -14vh; background: linear-gradient(90deg, rgba(124, 58, 237, 0.72), rgba(37, 99, 235, 0.78), rgba(56, 189, 248, 0.65)); }
+  .r2 { bottom: -18vh; background: linear-gradient(90deg, rgba(56, 189, 248, 0.50), rgba(99, 102, 241, 0.65), rgba(37, 99, 235, 0.55)); animation-duration: 30s; animation-direction: alternate-reverse; }
   @keyframes drift {
-    0% { transform: translate3d(-3vw, -1vh, 0) rotate(-3deg) scale(1); }
-    100% { transform: translate3d(3vw, 2vh, 0) rotate(3deg) scale(1.06); }
+    0% { transform: translate3d(-3vw, 0, 0) scale(1); }
+    100% { transform: translate3d(3vw, -2vh, 0) scale(1.06); }
   }
   @media (prefers-reduced-motion: reduce) { .ribbon { animation: none; } }
 
-  .glass { background: var(--glass); backdrop-filter: blur(22px) saturate(135%); -webkit-backdrop-filter: blur(22px) saturate(135%); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 12px 36px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08); }
+  .glass { background: var(--glass); backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 14px 40px rgba(0,0,0,0.50), inset 0 1px 0 rgba(255,255,255,0.10); }
 
   /* Login View */
   #login-view { position: relative; z-index: 2; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
   .login-card { width: 100%; max-width: 420px; padding: 32px 28px; }
   .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
-  .orb { width: 36px; height: 36px; border-radius: 50%; background: conic-gradient(from 0deg, var(--violet), var(--magenta), var(--cyan), var(--violet)); box-shadow: 0 0 22px rgba(155,109,255,0.5); flex-shrink: 0; }
+  .orb {
+    width: 38px; height: 38px; border-radius: 50%; flex-shrink: 0;
+    background: radial-gradient(circle at 32% 28%, #1f3a8a, #0a1026 62%, #03050c 100%);
+    border: 1.5px solid rgba(56, 189, 248, 0.58);
+    box-shadow: 0 0 22px rgba(37, 99, 235, 0.50), inset 0 0 10px rgba(56, 189, 248, 0.24);
+    display: flex; align-items: center; justify-content: center; gap: 5px;
+  }
+  .orb::before, .orb::after {
+    content: ""; width: 4px; height: 10px; border-radius: 999px;
+    background: linear-gradient(180deg, #ffffff, #ccf0ff);
+    box-shadow: 0 0 6px rgba(56, 189, 248, 0.75);
+  }
+  .orb.sm { width: 32px; height: 32px; gap: 4px; }
+  .orb.sm::before, .orb.sm::after { width: 3.5px; height: 8.5px; }
   .brand h1 { font-size: 18px; font-weight: 700; letter-spacing: 0.04em; }
   .brand span { font-size: 12px; color: var(--muted); display: block; font-weight: 400; letter-spacing: 0; }
   label { display: block; font-size: 12px; color: var(--muted); margin: 14px 0 6px; }
-  input, select { width: 100%; padding: 11px 13px; border-radius: 12px; border: 1px solid var(--border); background: rgba(8,8,16,0.72); color: var(--text); font-size: 14px; outline: none; transition: border-color 0.18s; }
-  input:focus, select:focus { border-color: var(--violet); }
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 16px; border-radius: 12px; border: 1px solid var(--border); background: linear-gradient(135deg, rgba(155,109,255,0.85), rgba(99,102,241,0.85)); color: #fff; font-weight: 600; font-size: 13px; cursor: pointer; transition: transform 0.12s, opacity 0.18s; }
+  input, select { width: 100%; padding: 11px 13px; border-radius: 12px; border: 1px solid var(--border); background: rgba(5, 8, 20, 0.76); color: var(--text); font-size: 14px; outline: none; transition: border-color 0.18s; }
+  input:focus, select:focus { border-color: var(--cyan); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 16px; border-radius: 12px; border: 1px solid rgba(165, 180, 252, 0.26); background: linear-gradient(135deg, var(--blue), var(--violet), var(--cyan)); color: #fff; font-weight: 600; font-size: 13px; cursor: pointer; box-shadow: 0 8px 22px rgba(37, 99, 235, 0.28); transition: transform 0.12s, opacity 0.18s; }
   .btn:hover { opacity: 0.94; }
   .btn:active { transform: scale(0.98); }
-  .btn-ghost { background: rgba(255,255,255,0.06); color: var(--text); }
-  .btn-danger { background: rgba(251,113,133,0.22); border-color: rgba(251,113,133,0.45); color: #fecdd3; }
+  .btn-ghost { background: rgba(255,255,255,0.06); color: var(--text); box-shadow: none; }
+  .btn-danger { background: rgba(251,113,133,0.20); border-color: rgba(251,113,133,0.42); color: #fecdd3; box-shadow: none; }
   .btn-sm { padding: 6px 11px; font-size: 12px; border-radius: 9px; }
   .msg { margin-top: 12px; font-size: 13px; color: var(--err); min-height: 18px; }
 
@@ -59,8 +81,8 @@
   #app-view { position: relative; z-index: 2; display: none; min-height: 100vh; padding: 16px; gap: 16px; }
   .sidebar { width: 240px; flex-shrink: 0; padding: 18px 14px; display: flex; flex-direction: column; gap: 4px; height: calc(100vh - 32px); position: sticky; top: 16px; overflow-y: auto; }
   .nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 11px; color: var(--muted); font-size: 13.5px; cursor: pointer; border: 1px solid transparent; transition: background 0.15s, color 0.15s, border-color 0.15s; background: transparent; width: 100%; text-align: left; }
-  .nav-item:hover { background: rgba(255,255,255,0.06); color: var(--text); }
-  .nav-item.active { background: rgba(155,109,255,0.18); color: #fff; border-color: rgba(155,109,255,0.38); }
+  .nav-item:hover { background: rgba(56, 189, 248, 0.08); color: var(--text); }
+  .nav-item.active { background: linear-gradient(135deg, rgba(37, 99, 235, 0.28), rgba(99, 102, 241, 0.24)); color: #fff; border-color: rgba(56, 189, 248, 0.36); }
   .nav-spacer { flex: 1; }
 
   .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
@@ -87,11 +109,11 @@
   th { text-align: left; font-weight: 500; color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; padding: 10px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
   td { padding: 11px 10px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; }
   tr:last-child td { border-bottom: none; }
-  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: rgba(255,255,255,0.06); padding: 2px 6px; border-radius: 6px; color: #dbeafe; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: rgba(56, 189, 248, 0.10); padding: 2px 6px; border-radius: 6px; color: #dbeafe; }
 
   .bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 12.5px; }
   .bar-track { flex: 1; height: 10px; border-radius: 999px; background: rgba(255,255,255,0.07); overflow: hidden; }
-  .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--violet), var(--cyan)); }
+  .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--blue), var(--violet), var(--cyan)); }
 
   .empty { color: var(--muted); font-size: 13px; padding: 20px 0; text-align: center; }
 
@@ -138,8 +160,8 @@
 <div id="app-view">
   <aside class="glass sidebar" id="sidebar">
     <div class="brand" style="margin:2px 6px 14px;">
-      <div class="orb" style="width:30px;height:30px;"></div>
-      <div><h1 style="font-size:15px;">JARVIS</h1><span style="font-size:11px;">Backend 2.0 Admin</span></div>
+      <div class="orb sm"></div>
+      <div><h1 style="font-size:15px;">JARVIS AI</h1><span style="font-size:11px;">Backend 2.0 Admin</span></div>
     </div>
     <button class="nav-item active" data-page="overview">Overview</button>
     <button class="nav-item" data-page="users">Users</button>
