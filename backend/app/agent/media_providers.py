@@ -53,13 +53,18 @@ class MediaGenerationService:
     def capabilities(self) -> dict[str, Any]:
         has_openai = bool((os.getenv("OPENAI_API_KEY") or "").strip())
         has_gemini = bool((os.getenv("GEMINI_API_KEY") or "").strip())
+        has_cf = bool(
+            (os.getenv("CLOUDFLARE_ACCOUNT_ID") or "").strip()
+            and (os.getenv("CLOUDFLARE_API_TOKEN") or "").strip()
+        )
         return {
             "image_generation": {
                 "available": True,
                 "providers": {
-                    "openai": has_openai,
-                    "gemini": has_gemini,
+                    "cloudflare": has_cf,
                     "pollinations": True,
+                    "gemini": has_gemini,
+                    "openai": has_openai,
                 },
                 "aspect_ratios": list(ALLOWED_ASPECT_RATIOS),
             },
@@ -71,6 +76,102 @@ class MediaGenerationService:
                 "note": "No video generation provider is currently connected.",
             },
         }
+
+    def _build_multipart(self, fields: list[tuple[str, str]]) -> tuple[bytes, str]:
+        boundary = f"----JarvisBoundary{uuid.uuid4().hex}"
+        chunks: list[bytes] = []
+        for name, value in fields:
+            chunks.append(f"--{boundary}\r\n".encode("utf-8"))
+            chunks.append(f'Content-Disposition: form-data; name="{name}"\r\n\r\n'.encode("utf-8"))
+            chunks.append(f"{value}\r\n".encode("utf-8"))
+        chunks.append(f"--{boundary}--\r\n".encode("utf-8"))
+        return b"".join(chunks), f"multipart/form-data; boundary={boundary}"
+
+    def _generate_with_cloudflare(
+        self,
+        clean_prompt: str,
+        ratio: str,
+        timeout: float = 45.0,
+    ) -> dict[str, Any] | None:
+        """Call Cloudflare Workers AI FLUX.2 [klein] 4B (free tier, no credit card).
+        Returns None on missing credentials or quota/availability errors so caller can fall back.
+        """
+        import base64
+        import json
+        import urllib.request
+
+        account_id = (os.getenv("CLOUDFLARE_ACCOUNT_ID") or "").strip()
+        api_token = (os.getenv("CLOUDFLARE_API_TOKEN") or "").strip()
+        if not account_id or not api_token:
+            return None
+
+        dims = {
+            "1:1": (1024, 1024),
+            "16:9": (1280, 720),
+            "9:16": (720, 1280),
+            "4:3": (1024, 768),
+            "3:4": (768, 1024),
+        }
+        w, h = dims.get(ratio, (1024, 1024))
+        model = (os.getenv("CLOUDFLARE_IMAGE_MODEL") or "@cf/black-forest-labs/flux-2-klein-4b").strip()
+        url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}"
+
+        body, content_type = self._build_multipart([
+            ("prompt", clean_prompt[:1000]),
+            ("width", str(w)),
+            ("height", str(h)),
+        ])
+        req = urllib.request.Request(
+            url,
+            data=body,
+            headers={
+                "Authorization": f"Bearer {api_token}",
+                "Content-Type": content_type,
+                "User-Agent": "JARVIS-AI/1.0 (+https://github.com/Shivamthecoder16/jarvis-ai)",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                resp_ctype = (resp.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+                raw = resp.read()
+
+            if resp_ctype.startswith("image/") and len(raw) >= 1024:
+                return {
+                    "ok": True,
+                    "status": "completed",
+                    "is_simulated": False,
+                    "provider": "cloudflare",
+                    "model": "flux-2-klein-4b",
+                    "prompt": clean_prompt[:300],
+                    "aspect_ratio": ratio,
+                    "mime_type": resp_ctype,
+                    "image_base64": base64.b64encode(raw).decode("ascii"),
+                    "caption": "",
+                    "message": f"Generated image for: {clean_prompt[:120]}",
+                }
+
+            # Some Workers AI models wrap base64 image inside JSON: {"result": {"image": "..."}}
+            parsed = json.loads(raw.decode("utf-8", errors="replace"))
+            img_b64 = ((parsed.get("result") or {}).get("image") or "") if isinstance(parsed, dict) else ""
+            if img_b64:
+                mime = "image/png" if img_b64.startswith("iVBOR") else "image/jpeg"
+                return {
+                    "ok": True,
+                    "status": "completed",
+                    "is_simulated": False,
+                    "provider": "cloudflare",
+                    "model": "flux-2-klein-4b",
+                    "prompt": clean_prompt[:300],
+                    "aspect_ratio": ratio,
+                    "mime_type": mime,
+                    "image_base64": img_b64,
+                    "caption": "",
+                    "message": f"Generated image for: {clean_prompt[:120]}",
+                }
+            return None
+        except Exception:
+            return None
 
     def _generate_with_pollinations(
         self,
@@ -170,82 +271,71 @@ class MediaGenerationService:
         if not clean_prompt:
             raise ValueError("Image prompt cannot be empty.")
         ratio = aspect_ratio if aspect_ratio in ALLOWED_ASPECT_RATIOS else "1:1"
+
+        # 1. Best 100% free option: Cloudflare Workers AI (FLUX.2 [klein] 4B)
+        cf_result = self._generate_with_cloudflare(clean_prompt, ratio, timeout=timeout)
+        if cf_result is not None:
+            return cf_result
+
+        # 2. Optional Gemini (only if GEMINI_IMAGE_MODEL is explicitly set for a billed key)
+        explicit_gemini_model = (os.getenv("GEMINI_IMAGE_MODEL") or "").strip()
         active_key = (gemini_api_key or "").strip() or (os.getenv("GEMINI_API_KEY") or "").strip()
-
-        # Use free Pollinations.ai immediately when no Gemini key is set
-        if not active_key:
-            return self._generate_with_pollinations(clean_prompt, ratio, timeout=timeout)
-
-        # Try Gemini image generation first when a key is configured
-        model = (os.getenv("GEMINI_IMAGE_MODEL") or "gemini-2.5-flash-image").strip()
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-        payload: dict[str, Any] = {
-            "contents": [{
-                "role": "user",
-                "parts": [{"text": clean_prompt[:1000]}],
-            }],
-            "generationConfig": {
-                "responseModalities": ["IMAGE", "TEXT"],
-                "imageConfig": {"aspectRatio": ratio},
-            },
-        }
-        req = urllib.request.Request(
-            url,
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json", "x-goog-api-key": active_key},
-            method="POST",
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-            cands = data.get("candidates") or []
-            parts = ((cands[0].get("content") or {}).get("parts") or []) if cands else []
-            image_b64 = ""
-            mime_type = "image/png"
-            texts: list[str] = []
-            for part in parts:
-                if not isinstance(part, dict):
-                    continue
-                if part.get("text"):
-                    texts.append(str(part["text"]))
-                inline = part.get("inlineData") or part.get("inline_data")
-                if isinstance(inline, dict) and inline.get("data") and not image_b64:
-                    image_b64 = str(inline["data"])
-                    mime_type = str(inline.get("mimeType") or inline.get("mime_type") or "image/png")
-
-            if not image_b64:
-                return self._generate_with_pollinations(clean_prompt, ratio, timeout=timeout)
-
-            caption = "\n".join(texts).strip()
-            return {
-                "ok": True,
-                "status": "completed",
-                "is_simulated": False,
-                "provider": "gemini",
-                "model": model,
-                "prompt": clean_prompt[:300],
-                "aspect_ratio": ratio,
-                "mime_type": mime_type,
-                "image_base64": image_b64,
-                "caption": caption,
-                "message": caption or f"Generated image for: {clean_prompt[:120]}",
+        if explicit_gemini_model and active_key:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{explicit_gemini_model}:generateContent"
+            payload: dict[str, Any] = {
+                "contents": [{
+                    "role": "user",
+                    "parts": [{"text": clean_prompt[:1000]}],
+                }],
+                "generationConfig": {
+                    "responseModalities": ["IMAGE", "TEXT"],
+                    "imageConfig": {"aspectRatio": ratio},
+                },
             }
-        except urllib.error.HTTPError as exc:
-            # Free-tier Gemini keys return 429 (limit: 0) or 403/404 for image models -> use free Pollinations fallback
-            if exc.code in (403, 404, 429):
-                return self._generate_with_pollinations(clean_prompt, ratio, timeout=timeout)
-            return {
-                "ok": False,
-                "status": "provider_error",
-                "is_simulated": False,
-                "provider": "gemini",
-                "model": model,
-                "prompt": clean_prompt[:300],
-                "aspect_ratio": ratio,
-                "message": f"Image generation failed (HTTP {exc.code}). Please try again.",
-            }
-        except Exception:
-            return self._generate_with_pollinations(clean_prompt, ratio, timeout=timeout)
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json", "x-goog-api-key": active_key},
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                cands = data.get("candidates") or []
+                parts = ((cands[0].get("content") or {}).get("parts") or []) if cands else []
+                image_b64 = ""
+                mime_type = "image/png"
+                texts: list[str] = []
+                for part in parts:
+                    if not isinstance(part, dict):
+                        continue
+                    if part.get("text"):
+                        texts.append(str(part["text"]))
+                    inline = part.get("inlineData") or part.get("inline_data")
+                    if isinstance(inline, dict) and inline.get("data") and not image_b64:
+                        image_b64 = str(inline["data"])
+                        mime_type = str(inline.get("mimeType") or inline.get("mime_type") or "image/png")
+
+                if image_b64:
+                    caption = "\n".join(texts).strip()
+                    return {
+                        "ok": True,
+                        "status": "completed",
+                        "is_simulated": False,
+                        "provider": "gemini",
+                        "model": explicit_gemini_model,
+                        "prompt": clean_prompt[:300],
+                        "aspect_ratio": ratio,
+                        "mime_type": mime_type,
+                        "image_base64": image_b64,
+                        "caption": caption,
+                        "message": caption or f"Generated image for: {clean_prompt[:120]}",
+                    }
+            except Exception:
+                pass
+
+        # 3. Always-free fallback: Pollinations.ai (no API key required)
+        return self._generate_with_pollinations(clean_prompt, ratio, timeout=timeout)
 
     def create_video_job(
         self,
