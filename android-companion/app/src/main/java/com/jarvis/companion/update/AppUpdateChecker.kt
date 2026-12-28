@@ -209,7 +209,7 @@ object AppUpdateChecker {
                     "App Updates",
                     NotificationManager.IMPORTANCE_DEFAULT
                 ).apply {
-                    description = "Notifications when a new JARVIS Companion APK release is published."
+                    description = "Notifications when a new JARVIS AI APK release is published."
                 }
                 manager.createNotificationChannel(channel)
             }

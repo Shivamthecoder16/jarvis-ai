@@ -316,14 +316,14 @@ class AndroidDeviceExecutor(private val context: Context) {
             return null to result(
                 commandId, "permission_required", false, "", "",
                 "JARVIS Accessibility Service is not enabled.",
-                error = "Enable JARVIS Companion in Android Settings → Accessibility first."
+                error = "Enable JARVIS AI in Android Settings → Accessibility first."
             )
         }
         if (!JarvisAccessibilityService.isArmed()) {
             return null to result(
                 commandId, "permission_required", false, "", svc.getCurrentPackage(),
                 "Accessibility control is not armed for this session.",
-                error = "Arm screen control in JARVIS Companion before UI interaction."
+                error = "Arm screen control in JARVIS AI before UI interaction."
             )
         }
         return svc to null

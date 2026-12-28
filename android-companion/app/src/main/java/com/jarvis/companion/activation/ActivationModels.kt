@@ -263,7 +263,7 @@ object ActivationEvaluator {
                 isEnabled = env.hasAccessibilityEnabled,
                 permissionLabel = if (env.hasAccessibilityEnabled) null else "Accessibility Service (optional)",
                 limitationNote = "Never enabled automatically and never monitors your screen in the background. Banking, UPI, OTP, and password screens are strictly blocked.",
-                setupHint = "Open Android Settings > Accessibility > JARVIS Companion, turn it on, and enable the Accessibility shortcut."
+                setupHint = "Open Android Settings > Accessibility > JARVIS AI, turn it on, and enable the Accessibility shortcut."
             ),
             ActivationMethodStatus(
                 method = ActivationMethod.FLOATING_BUBBLE,

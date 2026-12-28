@@ -87,14 +87,14 @@ jobs:
 
           if [ "${GITHUB_REF}" = "refs/heads/main" ]; then
             TAG="${VERSION}"
-            APK_OUT="jarvis-companion-${VERSION}.apk"
-            TITLE="JARVIS Companion ${VERSION}"
+            APK_OUT="jarvis-ai-${VERSION}.apk"
+            TITLE="JARVIS AI ${VERSION}"
             NOTES="Signed, R8-optimized release APK built from \`main\` commit \`${SHORT_SHA}\` (run #${GITHUB_RUN_NUMBER}). Previous versions remain available in Releases."
             FLAGS="--latest"
           else
             TAG="${VERSION}-${SHORT_SHA}"
-            APK_OUT="jarvis-companion-${VERSION}-${SHORT_SHA}.apk"
-            TITLE="JARVIS Companion ${VERSION} (Preview - ${GITHUB_REF_NAME})"
+            APK_OUT="jarvis-ai-${VERSION}-${SHORT_SHA}.apk"
+            TITLE="JARVIS AI ${VERSION} (Preview - ${GITHUB_REF_NAME})"
             NOTES="Signed, R8-optimized preview APK built from branch \`${GITHUB_REF_NAME}\` commit \`${SHORT_SHA}\` (run #${GITHUB_RUN_NUMBER}). Previous versions remain available in Releases."
             FLAGS="--prerelease"
           fi
