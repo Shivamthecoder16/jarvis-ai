@@ -116,8 +116,32 @@ CREATE TABLE IF NOT EXISTS activity_logs (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS knowledge_documents (
+    id TEXT PRIMARY KEY,
+    owner_user_id TEXT NOT NULL DEFAULT 'public',
+    title TEXT NOT NULL,
+    source_type TEXT NOT NULL DEFAULT 'text',
+    chunk_count INTEGER NOT NULL DEFAULT 0,
+    char_count INTEGER NOT NULL DEFAULT 0,
+    embedding_model TEXT NOT NULL DEFAULT 'local-hash-ngram-128',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS knowledge_chunks (
+    id TEXT PRIMARY KEY,
+    document_id TEXT NOT NULL REFERENCES knowledge_documents(id) ON DELETE CASCADE,
+    owner_user_id TEXT NOT NULL DEFAULT 'public',
+    chunk_index INTEGER NOT NULL DEFAULT 0,
+    content TEXT NOT NULL,
+    embedding_json TEXT NOT NULL,
+    embedding_model TEXT NOT NULL DEFAULT 'local-hash-ngram-128',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE INDEX IF NOT EXISTS idx_pg_sessions_user ON sessions(user_id, revoked_at);
 CREATE INDEX IF NOT EXISTS idx_pg_user_devices_owner ON user_devices(owner_user_id, status);
+CREATE INDEX IF NOT EXISTS idx_pg_knowledge_docs_owner ON knowledge_documents(owner_user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_pg_knowledge_chunks_owner ON knowledge_chunks(owner_user_id, document_id);
 CREATE INDEX IF NOT EXISTS idx_pg_device_tokens_owner ON device_tokens(owner_user_id, device_id);
 CREATE INDEX IF NOT EXISTS idx_pg_conversations_owner ON conversations(owner_user_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_pg_api_credentials_owner ON api_credentials(owner_user_id, provider);

@@ -330,6 +330,32 @@ CREATE TABLE IF NOT EXISTS usage_records (
 
 CREATE INDEX IF NOT EXISTS idx_usage_records_created ON usage_records(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_usage_records_route ON usage_records(route, status_code);
+
+-- Zero-cost Semantic RAG Knowledge Base (additive; works on SQLite and Neon PostgreSQL)
+CREATE TABLE IF NOT EXISTS knowledge_documents (
+    id TEXT PRIMARY KEY,
+    owner_user_id TEXT NOT NULL DEFAULT 'public',
+    title TEXT NOT NULL,
+    source_type TEXT NOT NULL DEFAULT 'text',
+    chunk_count INTEGER NOT NULL DEFAULT 0,
+    char_count INTEGER NOT NULL DEFAULT 0,
+    embedding_model TEXT NOT NULL DEFAULT 'local-hash-ngram-128',
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS knowledge_chunks (
+    id TEXT PRIMARY KEY,
+    document_id TEXT NOT NULL,
+    owner_user_id TEXT NOT NULL DEFAULT 'public',
+    chunk_index INTEGER NOT NULL DEFAULT 0,
+    content TEXT NOT NULL,
+    embedding_json TEXT NOT NULL,
+    embedding_model TEXT NOT NULL DEFAULT 'local-hash-ngram-128',
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_knowledge_docs_owner ON knowledge_documents(owner_user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_knowledge_chunks_owner ON knowledge_chunks(owner_user_id, document_id);
 """
 
 

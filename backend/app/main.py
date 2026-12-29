@@ -80,6 +80,8 @@ def create_app(app_settings: Settings | None = None, db_path: str | None = None)
 
     agent_engine = AutonomousAgentEngine(db, executor)
     multi_user = MultiUserService(db)
+    from app.rag import RAGStore
+    rag_store = RAGStore(db, gemini_api_key=getattr(cfg, "gemini_api_key", "") or "")
 
     # Expose services on app.state for testing and extensibility
     app.state.db = db
@@ -95,6 +97,7 @@ def create_app(app_settings: Settings | None = None, db_path: str | None = None)
     app.state.devices = device_manager
     app.state.agent_engine = agent_engine
     app.state.multi_user = multi_user
+    app.state.rag = rag_store
 
     app.include_router(build_devices_router(device_manager))
     app.include_router(build_auth_router(multi_user))
@@ -298,13 +301,15 @@ def create_app(app_settings: Settings | None = None, db_path: str | None = None)
         x_gemini_api_key: str | None = Header(default=None, alias="X-Gemini-API-Key"),
     ) -> dict[str, Any]:
         override_key = x_gemini_api_key if cfg.allow_byok_header else None
+        rag_ctx = rag_store.build_context_snippet(payload.message)
+        merged_mem = "\n\n".join(p for p in [payload.memory_context or "", rag_ctx] if p.strip())
         return reasoning.handle_user_message(
             payload.message,
             file_context=payload.file_context,
             api_key_override=override_key,
             provider_override=payload.provider,
             model_override=payload.model,
-            memory_context=payload.memory_context,
+            memory_context=merged_mem,
         )
 
     @app.post("/api/providers/test")
@@ -653,13 +658,15 @@ def create_app(app_settings: Settings | None = None, db_path: str | None = None)
         def _events():
             yield f"data: {_json.dumps({'type': 'status', 'message': 'Thinking...'})}\n\n"
             try:
+                rag_ctx = rag_store.build_context_snippet(payload.message)
+                merged_mem = "\n\n".join(p for p in [payload.memory_context or "", rag_ctx] if p.strip())
                 result = reasoning.handle_user_message(
                     payload.message,
                     file_context=payload.file_context,
                     api_key_override=override_key,
                     provider_override=payload.provider,
                     model_override=payload.model,
-                    memory_context=payload.memory_context,
+                    memory_context=merged_mem,
                 )
             except Exception as exc:
                 yield f"data: {_json.dumps({'type': 'error', 'message': f'{type(exc).__name__}: {exc}'})}\n\n"
@@ -860,6 +867,74 @@ def create_app(app_settings: Settings | None = None, db_path: str | None = None)
         if not job:
             raise HTTPException(status_code=404, detail=f"Video job '{job_id}' not found.")
         return job
+
+    @app.get("/api/rag/status")
+    def rag_status(owner_user_id: str = "public") -> dict[str, Any]:
+        return rag_store.status(owner_user_id=owner_user_id)
+
+    @app.get("/api/rag/documents")
+    def rag_list_documents(owner_user_id: str = "public", limit: int = 100) -> dict[str, Any]:
+        docs = rag_store.list_documents(owner_user_id=owner_user_id, limit=limit)
+        return {"documents": docs, "count": len(docs)}
+
+    @app.post("/api/rag/documents")
+    def rag_index_text(payload: dict[str, Any]) -> dict[str, Any]:
+        title = str(payload.get("title") or "Untitled Note")
+        content = str(payload.get("content") or "")
+        owner = str(payload.get("owner_user_id") or "public")
+        source_type = str(payload.get("source_type") or "text")
+        try:
+            doc = rag_store.index_document(title=title, content=content, owner_user_id=owner, source_type=source_type)
+            return {"ok": True, "document": doc}
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/rag/upload")
+    async def rag_upload_file(file: UploadFile = File(...), owner_user_id: str = "public") -> dict[str, Any]:
+        from app.tools.file_analysis import extract_pdf_text_bytes
+        raw = await file.read()
+        max_bytes = max(cfg.max_file_bytes, 5 * 1024 * 1024)
+        if len(raw) > max_bytes:
+            raise HTTPException(status_code=413, detail=f"File exceeds size limit ({max_bytes} bytes).")
+        fname = file.filename or "document.txt"
+        is_pdf = fname.lower().endswith(".pdf") or (raw[:4] == b"%PDF")
+        if is_pdf:
+            try:
+                content, _pages = extract_pdf_text_bytes(raw)
+                source_type = "pdf"
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+        else:
+            try:
+                content = raw.decode("utf-8")
+                source_type = "file"
+            except UnicodeDecodeError as exc:
+                raise HTTPException(status_code=400, detail="Only UTF-8 text or PDF files are supported.") from exc
+        try:
+            doc = rag_store.index_document(
+                title=fname,
+                content=content,
+                owner_user_id=owner_user_id,
+                source_type=source_type,
+            )
+            return {"ok": True, "document": doc}
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/rag/search")
+    def rag_search(payload: dict[str, Any]) -> dict[str, Any]:
+        query = str(payload.get("query") or "")
+        owner = str(payload.get("owner_user_id") or "public")
+        top_k = int(payload.get("top_k") or 4)
+        hits = rag_store.search(query=query, owner_user_id=owner, top_k=top_k)
+        return {"query": query, "results": hits, "count": len(hits)}
+
+    @app.delete("/api/rag/documents/{doc_id}")
+    def rag_delete_document(doc_id: str, owner_user_id: str = "public") -> dict[str, Any]:
+        deleted = rag_store.delete_document(doc_id=doc_id, owner_user_id=owner_user_id)
+        if not deleted:
+            raise HTTPException(status_code=404, detail=f"Document '{doc_id}' not found.")
+        return {"ok": True, "deleted_id": doc_id}
 
     # Serve built React frontend if available, otherwise serve live zero-build web UI
     dist_dir = Path(__file__).resolve().parents[2] / "frontend" / "dist"
