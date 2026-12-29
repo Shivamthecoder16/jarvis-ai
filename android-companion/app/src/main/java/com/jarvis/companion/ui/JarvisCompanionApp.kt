@@ -161,6 +161,8 @@ fun JarvisCompanionApp() {
     var streamingStatus by remember { mutableStateOf<String?>(null) }
     var lastAttachedImageBase64 by remember { mutableStateOf<String?>(null) }
     var lastAttachedImageMime by remember { mutableStateOf<String?>(null) }
+    var lastAttachedFileName by remember { mutableStateOf<String?>(null) }
+    var lastAttachedFileContent by remember { mutableStateOf<String?>(null) }
     var isStreaming by remember { mutableStateOf(false) }
     var streamJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val uiPrefs = remember { com.jarvis.companion.data.UiPreferencesStore(context) }
@@ -335,6 +337,8 @@ fun JarvisCompanionApp() {
                                 chatMessages = emptyList()
                                 lastAttachedImageBase64 = null
                                 lastAttachedImageMime = null
+                                lastAttachedFileName = null
+                                lastAttachedFileContent = null
                                 workspaceError = null
                                 subRoute = SubRoute.WORKSPACE
                                 appMode = AppMode.CHAT
@@ -499,8 +503,14 @@ fun JarvisCompanionApp() {
                                     )
                                     .clickable {
                                         activeConversationId = conv.id
+                                        lastAttachedImageBase64 = null
+                                        lastAttachedImageMime = null
+                                        lastAttachedFileName = null
+                                        lastAttachedFileContent = null
                                         if (conv.id.startsWith("local_")) {
                                             chatMessages = localConvStore.getMessages(conv.id)
+                                        } else {
+                                            chatMessages = emptyList()
                                         }
                                         workspaceError = null
                                         subRoute = SubRoute.WORKSPACE
@@ -557,6 +567,10 @@ fun JarvisCompanionApp() {
                                             if (activeConversationId == conv.id) {
                                                 activeConversationId = null
                                                 chatMessages = emptyList()
+                                                lastAttachedImageBase64 = null
+                                                lastAttachedImageMime = null
+                                                lastAttachedFileName = null
+                                                lastAttachedFileContent = null
                                             }
                                             refreshConversations()
                                         } else {
@@ -567,6 +581,10 @@ fun JarvisCompanionApp() {
                                                         if (activeConversationId == conv.id) {
                                                             activeConversationId = null
                                                             chatMessages = emptyList()
+                                                            lastAttachedImageBase64 = null
+                                                            lastAttachedImageMime = null
+                                                            lastAttachedFileName = null
+                                                            lastAttachedFileContent = null
                                                         }
                                                         refreshConversations()
                                                     }
@@ -817,25 +835,7 @@ fun JarvisCompanionApp() {
                                         return@launch
                                     }
 
-                                    // Always include recent conversation turns so follow-up questions never lose context
-                                    val recentTurns = chatMessages
-                                        .dropLast(1)
-                                        .takeLast(8)
-                                        .joinToString("\n") { entry ->
-                                            val roleLabel = if (entry.role == "user") "User" else "Assistant"
-                                            "$roleLabel: ${entry.content.take(800)}"
-                                        }
-                                    val baseMemory = localMemoryStore.buildContextSnippet()
-                                    val mergedContext = buildString {
-                                        if (baseMemory.isNotBlank()) {
-                                            append(baseMemory)
-                                            append("\n\n")
-                                        }
-                                        if (recentTurns.isNotBlank()) {
-                                            append("Recent conversation context:\n")
-                                            append(recentTurns)
-                                        }
-                                    }.trim()
+                                    val mergedContext = buildMergedContext(chatMessages.dropLast(1), localMemoryStore)
 
                                     var resolvedMode = providerId ?: "demo"
                                     val localExecNotes = mutableListOf<String>()
@@ -845,6 +845,8 @@ fun JarvisCompanionApp() {
                                         geminiApiKey = geminiKey,
                                         provider = providerId,
                                         model = modelId,
+                                        fileName = lastAttachedFileName,
+                                        fileContent = lastAttachedFileContent,
                                         memoryContext = mergedContext,
                                         onStatus = { st -> streamingStatus = st },
                                         onDelta = { delta -> streamingText += delta },
@@ -914,18 +916,80 @@ fun JarvisCompanionApp() {
                                         val convId = activeConversationId
                                         chatMessages = chatMessages + AgentChatEntry(role = "user", content = prompt)
                                         val geminiKey = keyStorage.readApiKeyForTest(AiProvider.GEMINI)
+                                        if (prompt.startsWith("[Image attached:") && lastAttachedImageBase64 != null) {
+                                            streamingStatus = "Re-analyzing image..."
+                                            api.analyzeImage(
+                                                activeServerUrl,
+                                                lastAttachedImageBase64!!,
+                                                lastAttachedImageMime ?: "image/png",
+                                                "Describe this image clearly and concisely.",
+                                                geminiKey
+                                            ).onSuccess { msg ->
+                                                chatMessages = chatMessages + AgentChatEntry(role = "assistant", content = msg, mode = "vision")
+                                                if (autoSpeak && msg.isNotBlank()) ttsHelper.speak(msg)
+                                                if (convId != null && convId.startsWith("local_")) {
+                                                    localConvStore.saveMessages(convId, chatMessages, modelId)
+                                                    refreshConversations()
+                                                }
+                                            }.onFailure { err ->
+                                                if (err !is kotlinx.coroutines.CancellationException) {
+                                                    workspaceError = err.message ?: "Failed to regenerate image analysis."
+                                                }
+                                            }
+                                            return@launch
+                                        }
+                                        val isImgFollowUp = lastAttachedImageBase64 != null && isImageFollowUpQuestion(prompt)
+                                        if (isImgFollowUp) {
+                                            streamingStatus = "Re-inspecting image..."
+                                            api.analyzeImage(
+                                                activeServerUrl,
+                                                lastAttachedImageBase64!!,
+                                                lastAttachedImageMime ?: "image/png",
+                                                prompt,
+                                                geminiKey
+                                            ).onSuccess { msg ->
+                                                chatMessages = chatMessages + AgentChatEntry(role = "assistant", content = msg, mode = "vision")
+                                                if (autoSpeak && msg.isNotBlank()) ttsHelper.speak(msg)
+                                                if (convId != null && convId.startsWith("local_")) {
+                                                    localConvStore.saveMessages(convId, chatMessages, modelId)
+                                                    refreshConversations()
+                                                }
+                                            }.onFailure { err ->
+                                                if (err !is kotlinx.coroutines.CancellationException) {
+                                                    workspaceError = err.message ?: "Failed to regenerate."
+                                                }
+                                            }
+                                            return@launch
+                                        }
+                                        val mergedContext = buildMergedContext(chatMessages.dropLast(1), localMemoryStore)
                                         var resolvedMode = providerId ?: "demo"
+                                        val localExecNotes = mutableListOf<String>()
                                         api.streamChat(
                                             serverUrl = activeServerUrl,
                                             message = prompt,
                                             geminiApiKey = geminiKey,
                                             provider = providerId,
                                             model = modelId,
+                                            fileName = lastAttachedFileName,
+                                            fileContent = lastAttachedFileContent,
+                                            memoryContext = mergedContext,
                                             onStatus = { st -> streamingStatus = st },
                                             onDelta = { delta -> streamingText += delta },
-                                            onModeResolved = { m -> resolvedMode = m }
+                                            onModeResolved = { m -> resolvedMode = m },
+                                            onDeviceAction = { cmdId, actType, actPayload ->
+                                                val execRes = deviceExecutor.execute(cmdId, actType, actPayload)
+                                                val ok = execRes.optBoolean("ok", false)
+                                                val msg = if (ok) {
+                                                    execRes.optString("message", "Done on this device.")
+                                                } else {
+                                                    execRes.optString("error").ifBlank { execRes.optString("message", "Could not run on this device.") }
+                                                }
+                                                if (msg.isNotBlank()) localExecNotes.add(msg)
+                                            }
                                         ).onSuccess { reply ->
-                                            chatMessages = chatMessages + AgentChatEntry(role = "assistant", content = reply, mode = resolvedMode)
+                                            val finalReply = if (localExecNotes.isNotEmpty()) localExecNotes.joinToString("\n") else reply
+                                            chatMessages = chatMessages + AgentChatEntry(role = "assistant", content = finalReply, mode = resolvedMode)
+                                            if (autoSpeak && finalReply.isNotBlank()) ttsHelper.speak(finalReply)
                                             if (convId != null && convId.startsWith("local_")) {
                                                 localConvStore.saveMessages(convId, chatMessages, modelId)
                                                 refreshConversations()
@@ -1189,7 +1253,7 @@ fun JarvisCompanionApp() {
                                         model = modelId,
                                         fileName = fileName,
                                         fileContent = content,
-                                        memoryContext = localMemoryStore.buildContextSnippet(),
+                                        memoryContext = buildMergedContext(chatMessages.dropLast(1), localMemoryStore),
                                         onStatus = { streamingStatus = it },
                                         onDelta = { streamingText += it },
                                         onModeResolved = { m -> resolvedMode = m },
@@ -1262,6 +1326,8 @@ fun JarvisCompanionApp() {
                                         return@launch
                                     }
                                     val pageNote = if (pageCount != null && pageCount > 0) " ($pageCount pages)" else ""
+                                    lastAttachedFileName = fileName
+                                    lastAttachedFileContent = pdfText.take(16000)
                                     streamingStatus = "Summarizing $fileName$pageNote..."
                                     var resolvedMode = "chat"
                                     val localExecNotes = mutableListOf<String>()
@@ -1274,7 +1340,7 @@ fun JarvisCompanionApp() {
                                         model = modelId,
                                         fileName = fileName,
                                         fileContent = pdfText.take(16000),
-                                        memoryContext = localMemoryStore.buildContextSnippet(),
+                                        memoryContext = buildMergedContext(chatMessages.dropLast(1), localMemoryStore),
                                         onStatus = { streamingStatus = it },
                                         onDelta = { streamingText += it },
                                         onModeResolved = { m -> resolvedMode = m },
@@ -1865,4 +1931,27 @@ private fun isImageFollowUpQuestion(text: String): Boolean {
         "how many", "describe", "identify", "tell me about it"
     )
     return markers.any { lower.contains(it) }
+}
+
+private fun buildMergedContext(
+    recentMessages: List<AgentChatEntry>,
+    memoryStore: com.jarvis.companion.data.LocalMemoryStore
+): String {
+    val baseMemory = memoryStore.buildContextSnippet()
+    val recentTurns = recentMessages
+        .takeLast(8)
+        .joinToString("\n") { entry ->
+            val roleLabel = if (entry.role == "user") "User" else "Assistant"
+            "$roleLabel: ${entry.content.take(800)}"
+        }
+    return buildString {
+        if (baseMemory.isNotBlank()) {
+            append(baseMemory)
+            append("\n\n")
+        }
+        if (recentTurns.isNotBlank()) {
+            append("Recent conversation context:\n")
+            append(recentTurns)
+        }
+    }.trim()
 }
