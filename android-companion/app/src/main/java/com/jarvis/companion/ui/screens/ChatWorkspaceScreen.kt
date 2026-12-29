@@ -102,6 +102,7 @@ import com.jarvis.companion.ui.components.LiquidGlassAuroraCard
 import com.jarvis.companion.ui.components.LiquidGlassChip
 import com.jarvis.companion.ui.components.LiquidGlassCircleButton
 import com.jarvis.companion.ui.components.LiquidGlassQuickPill
+import com.jarvis.companion.ui.components.JarvisThinkingBubble
 import com.jarvis.companion.ui.components.LiquidGlassSurface
 import com.jarvis.companion.ui.components.MarkdownMessage
 import com.jarvis.companion.ui.theme.JarvisBlue
@@ -566,36 +567,26 @@ fun ChatWorkspaceScreen(
                             }
                             if (isStreaming || streamingText.isNotEmpty()) {
                                 item {
-                                    LiquidGlassSurface(
-                                        cornerRadius = 20.dp,
-                                        tintAlpha = 0.44f,
-                                        borderAlpha = 0.22f,
-                                        accentGlow = JarvisCyan,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    if (streamingText.isEmpty()) {
+                                        JarvisThinkingBubble(
+                                            status = streamingStatus?.takeIf { it.isNotBlank() } ?: "Thinking..."
+                                        )
+                                    } else {
+                                        LiquidGlassSurface(
+                                            cornerRadius = 22.dp,
+                                            tintAlpha = 0.42f,
+                                            borderAlpha = 0.22f,
+                                            accentGlow = JarvisMagenta,
+                                            modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            if (!streamingStatus.isNullOrBlank() && streamingText.isEmpty()) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                ) {
-                                                    CircularProgressIndicator(
-                                                        modifier = Modifier.size(14.dp),
-                                                        strokeWidth = 2.dp,
-                                                        color = JarvisCyan
-                                                    )
-                                                    Text(
-                                                        text = streamingStatus,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                            }
-                                            if (streamingText.isNotEmpty()) {
+                                            Column(
+                                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 15.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
                                                 MarkdownMessage(content = streamingText)
+                                                if (!streamingStatus.isNullOrBlank()) {
+                                                    JarvisThinkingBubble(status = streamingStatus)
+                                                }
                                             }
                                         }
                                     }

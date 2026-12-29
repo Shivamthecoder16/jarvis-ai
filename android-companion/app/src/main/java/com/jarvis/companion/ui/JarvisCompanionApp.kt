@@ -1483,23 +1483,23 @@ private fun SubPageScaffold(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.48f))
                     .statusBarsPadding()
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        Icons.Rounded.ArrowBack,
-                        contentDescription = "Back to chat",
-                        tint = MaterialTheme.colorScheme.onBackground
-                    )
-                }
+                com.jarvis.companion.ui.components.LiquidGlassCircleButton(
+                    icon = Icons.Rounded.ArrowBack,
+                    contentDescription = "Back to chat",
+                    onClick = onBack,
+                    size = 42.dp,
+                    iconSize = 19.dp
+                )
                 Text(
                     title,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onBackground
+                    color = Color.White
                 )
             }
         }

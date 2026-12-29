@@ -20,13 +20,14 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,10 +35,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.jarvis.companion.data.LocalMemoryItem
+import com.jarvis.companion.ui.components.GlassIconBadge
+import com.jarvis.companion.ui.components.GlassSectionLabel
+import com.jarvis.companion.ui.components.LiquidGlassCircleButton
 import com.jarvis.companion.ui.components.LiquidGlassSurface
+import com.jarvis.companion.ui.theme.JarvisCyan
+import com.jarvis.companion.ui.theme.JarvisMagenta
+import com.jarvis.companion.ui.theme.JarvisRose
+import com.jarvis.companion.ui.theme.JarvisViolet
 
 @Composable
 fun MemoriesScreen(
@@ -62,115 +72,161 @@ fun MemoriesScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "What JARVIS remembers",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onBackground
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = "Saved locally on this device and used automatically as context in Chat and Agent Mode.",
+            text = "Saved locally and auto-learned from your chats to personalize every reply.",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = Color.White.copy(alpha = 0.64f)
         )
-        Spacer(Modifier.height(12.dp))
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("Search memories...") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            LiquidGlassSurface(
+                cornerRadius = 999.dp,
+                tintAlpha = 0.56f,
+                borderAlpha = 0.26f,
+                accentGlow = JarvisCyan,
                 modifier = Modifier.weight(1f)
-            )
-            Spacer(Modifier.width(8.dp))
-            Button(
+            ) {
+                TextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Search memories...", color = Color.White.copy(alpha = 0.52f)) },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.68f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    singleLine = true,
+                    colors = TextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        cursorColor = JarvisCyan,
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            LiquidGlassCircleButton(
+                icon = Icons.Rounded.Add,
+                contentDescription = "Add memory",
                 onClick = {
                     draftContent = ""
                     draftCategory = "Preference"
                     showAdd = true
                 },
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Add memory", modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Add")
-            }
+                size = 48.dp,
+                iconSize = 22.dp,
+                accentTint = JarvisMagenta,
+                activeGlow = true
+            )
         }
 
-        Spacer(Modifier.height(14.dp))
-
         if (filtered.isEmpty()) {
-            LiquidGlassSurface(modifier = Modifier.fillMaxWidth()) {
+            LiquidGlassSurface(
+                cornerRadius = 26.dp,
+                tintAlpha = 0.54f,
+                borderAlpha = 0.24f,
+                accentGlow = JarvisViolet,
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    modifier = Modifier.fillMaxWidth().padding(28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        Icons.Rounded.Psychology,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(32.dp)
-                    )
-                    Spacer(Modifier.height(8.dp))
+                    GlassIconBadge(icon = Icons.Rounded.Psychology, tint = JarvisMagenta, size = 52.dp, iconSize = 26.dp)
                     Text(
                         text = if (query.isBlank()) "No memories yet" else "No matching memories",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
                     )
-                    Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Add preferences like your name, favorite apps, or how you like answers.",
+                        text = "JARVIS learns things like your name, favorite apps, and preferences automatically.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = Color.White.copy(alpha = 0.62f),
+                        textAlign = TextAlign.Center
                     )
                 }
             }
         } else {
+            GlassSectionLabel("${filtered.size} Saved")
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(filtered, key = { it.id }) { item ->
-                    LiquidGlassSurface(modifier = Modifier.fillMaxWidth()) {
+                    LiquidGlassSurface(
+                        cornerRadius = 22.dp,
+                        tintAlpha = 0.54f,
+                        borderAlpha = 0.24f,
+                        accentGlow = JarvisViolet,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            GlassIconBadge(icon = Icons.Rounded.Psychology, tint = JarvisCyan, size = 34.dp, iconSize = 17.dp)
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = item.category,
+                                    text = item.category.uppercase(),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = JarvisCyan,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Spacer(Modifier.height(2.dp))
                                 Text(
                                     text = item.content,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = Color.White
                                 )
                             }
-                            IconButton(onClick = {
-                                editingItem = item
-                                draftContent = item.content
-                                draftCategory = item.category
-                            }) {
-                                Icon(Icons.Rounded.Edit, contentDescription = "Edit", modifier = Modifier.size(18.dp))
+                            IconButton(
+                                onClick = {
+                                    editingItem = item
+                                    draftContent = item.content
+                                    draftCategory = item.category
+                                },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Edit,
+                                    contentDescription = "Edit",
+                                    tint = Color.White.copy(alpha = 0.72f),
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
-                            IconButton(onClick = { onDelete(item.id) }) {
-                                Icon(Icons.Rounded.Delete, contentDescription = "Delete", modifier = Modifier.size(18.dp))
+                            IconButton(
+                                onClick = { onDelete(item.id) },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Delete,
+                                    contentDescription = "Delete",
+                                    tint = JarvisRose.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                         }
                     }
                 }
+                item { Spacer(Modifier.height(16.dp)) }
             }
         }
     }
@@ -178,11 +234,14 @@ fun MemoriesScreen(
     if (showAdd || editingItem != null) {
         val isEdit = editingItem != null
         AlertDialog(
+            containerColor = Color(0xF00B0D1A),
+            titleContentColor = Color.White,
+            textContentColor = Color.White,
             onDismissRequest = {
                 showAdd = false
                 editingItem = null
             },
-            title = { Text(if (isEdit) "Edit Memory" else "Add Memory") },
+            title = { Text(if (isEdit) "Edit Memory" else "Add Memory", fontWeight = FontWeight.SemiBold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
@@ -190,32 +249,38 @@ fun MemoriesScreen(
                         onValueChange = { draftCategory = it },
                         label = { Text("Category") },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = draftContent,
                         onValueChange = { draftContent = it },
-                        label = { Text("What should JARVIS remember?") },
+                        label = { Text("Memory") },
+                        placeholder = { Text("e.g. I prefer short bullet answers") },
                         minLines = 2,
                         maxLines = 4,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
             },
             confirmButton = {
-                Button(
-                    enabled = draftContent.isNotBlank(),
+                TextButton(
                     onClick = {
-                        if (isEdit) {
-                            onUpdate(editingItem!!.id, draftContent, draftCategory)
-                        } else {
-                            onAdd(draftContent, draftCategory)
+                        val content = draftContent.trim()
+                        val cat = draftCategory.trim().ifBlank { "Preference" }
+                        if (content.isNotEmpty()) {
+                            if (isEdit) {
+                                onUpdate(editingItem!!.id, content, cat)
+                            } else {
+                                onAdd(content, cat)
+                            }
                         }
                         showAdd = false
                         editingItem = null
                     }
                 ) {
-                    Text(if (isEdit) "Save" else "Add")
+                    Text(if (isEdit) "Save" else "Add", color = JarvisCyan, fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
@@ -223,7 +288,7 @@ fun MemoriesScreen(
                     showAdd = false
                     editingItem = null
                 }) {
-                    Text("Cancel")
+                    Text("Cancel", color = Color.White.copy(alpha = 0.65f))
                 }
             }
         )

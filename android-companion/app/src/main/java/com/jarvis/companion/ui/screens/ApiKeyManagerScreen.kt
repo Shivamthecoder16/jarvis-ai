@@ -1,25 +1,32 @@
 package com.jarvis.companion.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,6 +43,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -47,13 +57,18 @@ import com.jarvis.companion.data.ApiKeyValidator
 import com.jarvis.companion.data.JarvisApiClient
 import com.jarvis.companion.data.Phase1LocalOnlyProviderAdapter
 import com.jarvis.companion.data.ProviderConnectionStatus
-import com.jarvis.companion.ui.theme.JarvisAmber
+import com.jarvis.companion.ui.components.GlassIconBadge
+import com.jarvis.companion.ui.components.GlassSectionLabel
+import com.jarvis.companion.ui.components.LiquidGlassSurface
 import com.jarvis.companion.ui.components.SecureScreenEffect
+import com.jarvis.companion.ui.theme.JarvisAmber
+import com.jarvis.companion.ui.theme.JarvisBlue
+import com.jarvis.companion.ui.theme.JarvisCrimson
 import com.jarvis.companion.ui.theme.JarvisCyan
 import com.jarvis.companion.ui.theme.JarvisEmerald
+import com.jarvis.companion.ui.theme.JarvisMagenta
 import com.jarvis.companion.ui.theme.JarvisRose
-import com.jarvis.companion.ui.theme.JarvisSurface
-import com.jarvis.companion.ui.theme.JarvisTextSecondary
+import com.jarvis.companion.ui.theme.JarvisViolet
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -85,22 +100,26 @@ fun ApiKeyManagerScreen(serverUrl: String = "") {
     var feedback by remember(selectedProvider) { mutableStateOf<String?>(null) }
     var feedbackIsError by remember(selectedProvider) { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var testingKey by remember(selectedProvider) { mutableStateOf(false) }
 
     val statusColor = when (status) {
         ProviderConnectionStatus.CONNECTED -> JarvisEmerald
         ProviderConnectionStatus.CONFIGURED -> JarvisCyan
         ProviderConnectionStatus.UNAVAILABLE -> JarvisAmber
-        ProviderConnectionStatus.NOT_CONFIGURED -> JarvisTextSecondary
+        ProviderConnectionStatus.NOT_CONFIGURED -> Color.White.copy(alpha = 0.56f)
     }
 
     if (showDeleteDialog) {
         AlertDialog(
+            containerColor = Color(0xF00B0D1A),
+            titleContentColor = Color.White,
+            textContentColor = Color.White,
             onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Delete Saved API Key?") },
+            title = { Text("Delete Saved API Key?", fontWeight = FontWeight.SemiBold) },
             text = {
                 Text(
                     "This permanently removes the saved ${selectedProvider.displayName} credential " +
-                        "from Android Keystore-encrypted storage on this tablet."
+                        "from Android Keystore-encrypted storage on this device."
                 )
             },
             confirmButton = {
@@ -116,13 +135,11 @@ fun ApiKeyManagerScreen(serverUrl: String = "") {
                         feedbackIsError = false
                         showDeleteDialog = false
                     }
-                ) {
-                    Text("Delete", color = JarvisRose)
-                }
+                ) { Text("Delete", color = JarvisRose, fontWeight = FontWeight.SemiBold) }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteDialog = false }) {
-                    Text("Cancel")
+                    Text("Cancel", color = Color.White.copy(alpha = 0.65f))
                 }
             }
         )
@@ -132,123 +149,137 @@ fun ApiKeyManagerScreen(serverUrl: String = "") {
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "API Key Manager",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = "Keys are encrypted locally with Android Keystore (AES-256-GCM). " +
-                "They survive restarts and normal updates, are cleared on uninstall/reset, " +
-                "and are never sent to the JARVIS cloud backend or logged.",
-            color = JarvisTextSecondary,
+            text = "Keys are encrypted locally with Android Keystore (AES-256-GCM) and never logged.",
+            color = Color.White.copy(alpha = 0.62f),
             style = MaterialTheme.typography.bodySmall
         )
 
-        // 1. Provider selection
-        Card(
-            colors = CardDefaults.cardColors(containerColor = JarvisSurface),
-            shape = RoundedCornerShape(16.dp),
+        GlassSectionLabel("Provider")
+        LiquidGlassSurface(
+            cornerRadius = 24.dp,
+            tintAlpha = 0.54f,
+            borderAlpha = 0.24f,
+            accentGlow = JarvisCyan,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("AI Provider", fontWeight = FontWeight.SemiBold, color = JarvisCyan)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    AiProvider.entries.forEach { provider ->
-                        FilterChip(
-                            selected = selectedProvider == provider,
-                            onClick = {
-                                selectedProvider = provider
-                                storage.setSelectedProvider(provider)
-                            },
-                            label = { Text(provider.displayName) }
-                        )
-                    }
+            FlowRow(
+                modifier = Modifier.padding(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AiProvider.entries.forEach { provider ->
+                    FilterChip(
+                        selected = selectedProvider == provider,
+                        onClick = {
+                            selectedProvider = provider
+                            storage.setSelectedProvider(provider)
+                        },
+                        label = { Text(provider.displayName) }
+                    )
                 }
             }
         }
 
-        // 2. Model selection (stored separately from credentials)
-        Card(
-            colors = CardDefaults.cardColors(containerColor = JarvisSurface),
-            shape = RoundedCornerShape(16.dp),
+        GlassSectionLabel("Model")
+        LiquidGlassSurface(
+            cornerRadius = 24.dp,
+            tintAlpha = 0.54f,
+            borderAlpha = 0.24f,
+            accentGlow = JarvisViolet,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Model Selection (Separate from Key)", fontWeight = FontWeight.SemiBold, color = JarvisCyan)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    selectedProvider.availableModels.forEach { model ->
-                        FilterChip(
-                            selected = selectedModel == model,
-                            onClick = {
-                                selectedModel = model
-                                storage.setSelectedModel(selectedProvider, model)
-                                feedback = "Selected model: $model"
-                                feedbackIsError = false
-                            },
-                            label = { Text(model) }
-                        )
-                    }
+            FlowRow(
+                modifier = Modifier.padding(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                selectedProvider.availableModels.forEach { model ->
+                    FilterChip(
+                        selected = selectedModel == model,
+                        onClick = {
+                            selectedModel = model
+                            storage.setSelectedModel(selectedProvider, model)
+                            feedback = "Selected model: $model"
+                            feedbackIsError = false
+                        },
+                        label = { Text(model) }
+                    )
                 }
             }
         }
 
-        // 3. Status & Masked saved key
-        Card(
-            colors = CardDefaults.cardColors(containerColor = JarvisSurface),
-            shape = RoundedCornerShape(16.dp),
+        GlassSectionLabel("Status")
+        LiquidGlassSurface(
+            cornerRadius = 24.dp,
+            tintAlpha = 0.56f,
+            borderAlpha = 0.26f,
+            accentGlow = statusColor,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Configuration Status", fontWeight = FontWeight.SemiBold, color = JarvisCyan)
-                    Text(status.label, color = statusColor, fontWeight = FontWeight.Bold)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        GlassIconBadge(icon = Icons.Rounded.VerifiedUser, tint = statusColor, size = 34.dp, iconSize = 17.dp)
+                        Text("Connection", fontWeight = FontWeight.Medium, color = Color.White)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(statusColor.copy(alpha = 0.16f))
+                            .border(1.dp, statusColor.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Text(status.label, color = statusColor, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                    }
                 }
                 Text(
                     text = if (selectedProvider.requiresApiKey) {
-                        "Saved Key (Masked): $maskedSavedKey"
+                        "Saved Key: $maskedSavedKey"
                     } else {
                         "Local provider selected — no API key required."
                     },
-                    color = JarvisTextSecondary
+                    color = Color.White.copy(alpha = 0.65f),
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
         }
 
-        // 4. Key entry / edit / replace / delete
         if (selectedProvider.requiresApiKey) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = JarvisSurface),
-                shape = RoundedCornerShape(16.dp),
+            GlassSectionLabel("Credential")
+            LiquidGlassSurface(
+                cornerRadius = 24.dp,
+                tintAlpha = 0.56f,
+                borderAlpha = 0.26f,
+                accentGlow = JarvisMagenta,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = if (hasSavedKey && !isEditing) "Manage Saved Key" else if (hasSavedKey) "Replace API Key" else "Add API Key",
-                        fontWeight = FontWeight.SemiBold,
-                        color = JarvisCyan
-                    )
-
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     if (isEditing || !hasSavedKey) {
                         OutlinedTextField(
                             value = keyInput,
                             onValueChange = { keyInput = it },
                             label = { Text("${selectedProvider.displayName} API Key") },
                             placeholder = { Text(selectedProvider.keyPrefixHint) },
+                            leadingIcon = { Icon(Icons.Rounded.Key, contentDescription = null, tint = JarvisCyan) },
                             singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
                             visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
                             trailingIcon = {
                                 IconButton(onClick = { showKey = !showKey }) {
@@ -260,35 +291,42 @@ fun ApiKeyManagerScreen(serverUrl: String = "") {
                             },
                             modifier = Modifier.fillMaxWidth()
                         )
-
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Button(
-                                onClick = {
-                                    val error = ApiKeyValidator.validateFormat(selectedProvider, keyInput)
-                                    if (error != null) {
-                                        feedback = error
-                                        feedbackIsError = true
-                                    } else {
-                                        storage.saveApiKey(selectedProvider, keyInput)
-                                        hasSavedKey = true
-                                        maskedSavedKey = storage.getMaskedApiKey(selectedProvider)
-                                        status = ProviderConnectionStatus.CONFIGURED
-                                        keyInput = ""
-                                        showKey = false
-                                        isEditing = false
-                                        feedback = "Key encrypted and saved locally (not yet verified online)."
-                                        feedbackIsError = false
-                                    }
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f).height(48.dp)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(46.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Brush.horizontalGradient(listOf(JarvisCrimson, JarvisMagenta, JarvisBlue)))
                             ) {
-                                Text(if (hasSavedKey) "Replace Key" else "Save API Key")
+                                Button(
+                                    onClick = {
+                                        val error = ApiKeyValidator.validateFormat(selectedProvider, keyInput)
+                                        if (error != null) {
+                                            feedback = error
+                                            feedbackIsError = true
+                                        } else {
+                                            storage.saveApiKey(selectedProvider, keyInput)
+                                            hasSavedKey = true
+                                            maskedSavedKey = storage.getMaskedApiKey(selectedProvider)
+                                            status = ProviderConnectionStatus.CONFIGURED
+                                            keyInput = ""
+                                            showKey = false
+                                            isEditing = false
+                                            feedback = "Key encrypted and saved locally. Tap below to verify online."
+                                            feedbackIsError = false
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    Text(if (hasSavedKey) "Replace Key" else "Save Key", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                }
                             }
-
                             if (hasSavedKey) {
                                 OutlinedButton(
                                     onClick = {
@@ -296,11 +334,9 @@ fun ApiKeyManagerScreen(serverUrl: String = "") {
                                         showKey = false
                                         isEditing = false
                                     },
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.height(48.dp)
-                                ) {
-                                    Text("Cancel")
-                                }
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier.height(46.dp)
+                                ) { Text("Cancel") }
                             }
                         }
                     } else {
@@ -310,27 +346,21 @@ fun ApiKeyManagerScreen(serverUrl: String = "") {
                         ) {
                             OutlinedButton(
                                 onClick = { isEditing = true },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f).height(48.dp)
-                            ) {
-                                Text("Edit / Replace")
-                            }
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier.weight(1f).height(46.dp)
+                            ) { Text("Edit / Replace") }
                             Button(
                                 onClick = { showDeleteDialog = true },
                                 colors = ButtonDefaults.buttonColors(containerColor = JarvisRose),
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f).height(48.dp)
-                            ) {
-                                Text("Delete Key")
-                            }
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier.weight(1f).height(46.dp)
+                            ) { Text("Delete Key", color = Color.White) }
                         }
                     }
                 }
             }
         }
 
-        // 5. Real online key verification via backend (falls back to local format check if offline/unset)
-        var testingKey by remember(selectedProvider) { mutableStateOf(false) }
         OutlinedButton(
             onClick = {
                 if (testingKey) return@OutlinedButton
@@ -377,33 +407,45 @@ fun ApiKeyManagerScreen(serverUrl: String = "") {
                 }
             },
             enabled = !testingKey,
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(999.dp),
             modifier = Modifier.fillMaxWidth().height(48.dp)
         ) {
-            Text(
-                if (testingKey) "Verifying..."
-                else if (selectedProvider.requiresApiKey && serverUrl.isNotBlank()) "Test & Verify Key Online"
-                else "Validate Key Format (Local Check)"
-            )
+            if (testingKey) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = JarvisCyan)
+                Spacer(Modifier.width(8.dp))
+                Text("Verifying...", color = Color.White)
+            } else {
+                Text(
+                    if (selectedProvider.requiresApiKey && serverUrl.isNotBlank()) "Test & Verify Key Online"
+                    else "Validate Key Format (Local Check)",
+                    color = JarvisCyan,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
         }
 
         if (!feedback.isNullOrBlank()) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = JarvisSurface),
-                shape = RoundedCornerShape(12.dp),
+            val fbColor = when {
+                feedbackIsError -> JarvisRose
+                status == ProviderConnectionStatus.CONNECTED -> JarvisEmerald
+                else -> JarvisAmber
+            }
+            LiquidGlassSurface(
+                cornerRadius = 18.dp,
+                tintAlpha = 0.56f,
+                borderAlpha = 0.30f,
+                accentGlow = fbColor,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     text = feedback.orEmpty(),
-                    color = when {
-                        feedbackIsError -> JarvisRose
-                        status == ProviderConnectionStatus.CONNECTED -> JarvisEmerald
-                        else -> JarvisAmber
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
+                    color = fbColor,
+                    style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(14.dp)
                 )
             }
         }
+
+        Spacer(modifier = Modifier.height(20.dp))
     }
 }

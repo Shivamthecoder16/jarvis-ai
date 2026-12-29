@@ -82,11 +82,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 
 /**
- * Top-level Liquid Glass canvas:
- * - At rest (`isLive == false`): serene deep obsidian dark theme with whisper-subtle glass depth.
- * - While JARVIS is answering (`isLive == true`): blooms smoothly into a live, breathing
- *   crimson -> hot magenta -> electric violet -> cobalt blue aurora sweep matching the design,
- *   then gracefully fades back to pure dark theme once the answer finishes.
+ * Spatial Glass 2.0 live canvas:
+ * - At rest (`isLive == false`): serene deep obsidian dark theme (`#030306`).
+ * - While JARVIS is answering (`isLive == true`): comes unmistakably ALIVE with fast,
+ *   visibly flowing crimson -> hot magenta -> violet -> electric cobalt silk ribbons,
+ *   sweeping light crests, and drifting luminous motes — then smoothly fades back to
+ *   pure obsidian dark theme once the answer finishes.
  */
 @Composable
 fun LiquidGlassBackground(
@@ -111,26 +112,33 @@ fun LiquidGlassBackground(
     }
 
     val animate = !reduceMotion && isResumed
-    val phase = if (!animate) {
-        0.4f
-    } else {
-        val infinite = rememberInfiniteTransition(label = "live_liquid_aurora")
-        val p by infinite.animateFloat(
-            initialValue = 0f,
-            targetValue = (2.0 * PI).toFloat(),
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = if (isLive) 7500 else 22000, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "aurora_phase"
-        )
-        p
-    }
+    // Always run smooth continuous phase when live (3.4s cycle so motion is clearly visible!)
+    val infinite = rememberInfiniteTransition(label = "spatial_live_motion")
+    val fastPhase by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "fast_wave_phase"
+    )
+    val driftPhase by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 7200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "drift_phase"
+    )
+    val phase = if (animate) fastPhase else 0.6f
+    val slow = if (animate) driftPhase else 1.1f
 
     val liveIntensity by animateFloatAsState(
         targetValue = if (isLive) 1f else 0f,
         animationSpec = tween(
-            durationMillis = if (isLive) 650 else 1500,
+            durationMillis = if (isLive) 420 else 1100,
             easing = FastOutSlowInEasing
         ),
         label = "live_aurora_intensity"
@@ -145,113 +153,186 @@ fun LiquidGlassBackground(
             val h = size.height
             val s1 = sin(phase)
             val c1 = cos(phase)
-            val pulse = 0.90f + 0.10f * sin(phase * 1.4f)
+            val s2 = sin(slow)
+            val c2 = cos(slow)
 
-            // Subtle resting obsidian depth so liquid glass borders still catch light when idle
-            val idleAlpha = 0.12f * (1f - liveIntensity * 0.5f) * themeFactor
+            // Subtle breathing ambient depth at rest so dark theme still feels rich & dimensional
+            val idleAlpha = (0.09f + 0.04f * s2) * (1f - liveIntensity * 0.6f) * themeFactor
+            val idleCenter1 = Offset(w * (0.82f + 0.12f * c2), h * (0.28f + 0.08f * s2))
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(
-                        JarvisBlue.copy(alpha = idleAlpha),
-                        Color.Transparent
-                    ),
-                    center = Offset(w * 0.85f, h * 0.35f),
-                    radius = maxOf(w, h) * 0.55f
-                ),
-                radius = maxOf(w, h) * 0.55f,
-                center = Offset(w * 0.85f, h * 0.35f)
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        JarvisViolet.copy(alpha = idleAlpha * 0.9f),
-                        Color.Transparent
-                    ),
-                    center = Offset(w * 0.25f, h * 0.92f),
+                    colors = listOf(JarvisViolet.copy(alpha = idleAlpha), Color.Transparent),
+                    center = idleCenter1,
                     radius = maxOf(w, h) * 0.45f
                 ),
                 radius = maxOf(w, h) * 0.45f,
-                center = Offset(w * 0.25f, h * 0.92f)
+                center = idleCenter1
+            )
+            val idleCenter2 = Offset(w * (0.18f - 0.10f * s2), h * (0.86f + 0.06f * c2))
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(JarvisBlue.copy(alpha = idleAlpha * 1.1f), Color.Transparent),
+                    center = idleCenter2,
+                    radius = maxOf(w, h) * 0.42f
+                ),
+                radius = maxOf(w, h) * 0.42f,
+                center = idleCenter2
             )
 
-            // Live Answer Aurora (fades in smoothly when JARVIS responds, returns to dark when done)
+            // LIVE ANSWER AURORA — unmistakably moving liquid silk waves + drifting luminous orbs
             if (liveIntensity > 0.01f) {
                 val a = liveIntensity * themeFactor
 
-                // 1. Deep diagonal electric cobalt base sweep along lower half
-                drawRect(
+                // 1. Flowing lower cobalt ocean wave
+                val oceanPath = Path().apply {
+                    moveTo(0f, h)
+                    val y0 = h * (0.58f + 0.08f * s1)
+                    lineTo(0f, y0)
+                    cubicTo(
+                        w * 0.28f, h * (0.44f - 0.12f * c1),
+                        w * 0.68f, h * (0.76f + 0.10f * s1),
+                        w, h * (0.48f - 0.09f * c2)
+                    )
+                    lineTo(w, h)
+                    close()
+                }
+                drawPath(
+                    path = oceanPath,
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color.Transparent,
-                            Color(0xFF0A0F4A).copy(alpha = 0.48f * a),
-                            Color(0xFF1D2BF5).copy(alpha = 0.72f * a * pulse),
-                            Color(0xFF0B1163).copy(alpha = 0.82f * a)
+                            Color(0xFF0B2BFF).copy(alpha = 0.62f * a),
+                            JarvisViolet.copy(alpha = 0.48f * a),
+                            Color(0xFF050826).copy(alpha = 0.85f * a)
                         ),
-                        startY = h * 0.18f,
+                        startY = h * 0.35f,
                         endY = h
                     )
                 )
 
-                // 2. Top-right blazing crimson-red liquid edge glow (exact reference accent)
-                val redCenter = Offset(w * (0.98f + 0.05f * s1), h * (0.28f + 0.07f * c1))
-                drawCircle(
-                    brush = Brush.radialGradient(
+                // 2. Sweeping diagonal crimson -> hot magenta silk ribbon
+                val ribbonPath = Path().apply {
+                    moveTo(w * 0.15f, h)
+                    cubicTo(
+                        w * (0.45f + 0.18f * s1), h * (0.64f + 0.10f * c1),
+                        w * (0.85f - 0.14f * c1), h * (0.36f + 0.12f * s1),
+                        w, h * (0.14f + 0.08f * s2)
+                    )
+                    lineTo(w, h * (0.68f + 0.10f * c2))
+                    cubicTo(
+                        w * (0.80f - 0.10f * s1), h * (0.78f - 0.08f * c1),
+                        w * (0.48f + 0.12f * c1), h * (0.90f + 0.06f * s1),
+                        w * 0.15f, h
+                    )
+                    close()
+                }
+                drawPath(
+                    path = ribbonPath,
+                    brush = Brush.linearGradient(
                         colors = listOf(
-                            JarvisCrimson.copy(alpha = 0.88f * a * pulse),
-                            JarvisMagenta.copy(alpha = 0.42f * a),
-                            Color.Transparent
-                        ),
-                        center = redCenter,
-                        radius = maxOf(w, h) * 0.56f
-                    ),
-                    radius = maxOf(w, h) * 0.56f,
-                    center = redCenter
-                )
-
-                // 3. Mid-right hot magenta -> orchid liquid bloom bridging red and cobalt
-                val magentaCenter = Offset(w * (0.86f - 0.08f * c1), h * (0.50f + 0.08f * s1))
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
+                            JarvisBlue.copy(alpha = 0.15f * a),
                             JarvisMagenta.copy(alpha = 0.72f * a),
-                            JarvisPurple.copy(alpha = 0.44f * a),
-                            Color.Transparent
+                            JarvisCrimson.copy(alpha = 0.82f * a)
                         ),
-                        center = magentaCenter,
-                        radius = maxOf(w, h) * 0.50f
-                    ),
-                    radius = maxOf(w, h) * 0.50f,
-                    center = magentaCenter
+                        start = Offset(w * 0.15f, h),
+                        end = Offset(w, h * 0.15f)
+                    )
                 )
 
-                // 4. Lower-left electric cobalt -> indigo glow
-                val blueCenter = Offset(w * (0.18f + 0.10f * s1), h * (0.82f - 0.06f * c1))
+                // 3. Fast-orbiting luminous energy orbs (gives clear, exciting visual motion)
+                val orbRed = Offset(w * (0.78f + 0.22f * s1), h * (0.28f + 0.16f * c1))
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color(0xFF002BFF).copy(alpha = 0.78f * a * pulse),
-                            JarvisViolet.copy(alpha = 0.34f * a),
+                            JarvisCrimson.copy(alpha = 0.80f * a),
+                            JarvisMagenta.copy(alpha = 0.36f * a),
                             Color.Transparent
                         ),
-                        center = blueCenter,
-                        radius = maxOf(w, h) * 0.58f
+                        center = orbRed,
+                        radius = minOf(w, h) * 0.52f
                     ),
-                    radius = maxOf(w, h) * 0.58f,
-                    center = blueCenter
+                    radius = minOf(w, h) * 0.52f,
+                    center = orbRed
                 )
 
-                // 5. Delicate top-left pure obsidian vignette to keep top bar & headline razor-legible
+                val orbBlue = Offset(w * (0.26f + 0.26f * c1), h * (0.74f + 0.14f * s1))
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color(0xFF030306).copy(alpha = 0.78f * a),
+                            Color(0xFF1D4EFF).copy(alpha = 0.85f * a),
+                            JarvisCyan.copy(alpha = 0.28f * a),
                             Color.Transparent
                         ),
-                        center = Offset(w * 0.10f, h * 0.08f),
-                        radius = maxOf(w, h) * 0.46f
+                        center = orbBlue,
+                        radius = minOf(w, h) * 0.58f
                     ),
-                    radius = maxOf(w, h) * 0.46f,
-                    center = Offset(w * 0.10f, h * 0.08f)
+                    radius = minOf(w, h) * 0.58f,
+                    center = orbBlue
+                )
+
+                val orbViolet = Offset(w * (0.58f - 0.28f * s2), h * (0.50f + 0.18f * c2))
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            JarvisPurple.copy(alpha = 0.56f * a),
+                            JarvisMagenta.copy(alpha = 0.25f * a),
+                            Color.Transparent
+                        ),
+                        center = orbViolet,
+                        radius = minOf(w, h) * 0.44f
+                    ),
+                    radius = minOf(w, h) * 0.44f,
+                    center = orbViolet
+                )
+
+                // 4. Crisp glowing crest line riding the wave edge
+                val crestPath = Path().apply {
+                    val startY = h * (0.58f + 0.08f * s1)
+                    moveTo(0f, startY)
+                    cubicTo(
+                        w * 0.28f, h * (0.44f - 0.12f * c1),
+                        w * 0.68f, h * (0.76f + 0.10f * s1),
+                        w, h * (0.48f - 0.09f * c2)
+                    )
+                }
+                drawPath(
+                    path = crestPath,
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            JarvisCyan.copy(alpha = 0.0f),
+                            JarvisCyan.copy(alpha = 0.45f * a),
+                            Color.White.copy(alpha = 0.50f * a),
+                            JarvisMagenta.copy(alpha = 0.55f * a),
+                            Color.Transparent
+                        )
+                    ),
+                    style = Stroke(width = 3.2f, cap = StrokeCap.Round)
+                )
+
+                // 5. Drifting translucent light motes rising upward while answering
+                for (i in 0 until 8) {
+                    val seed = i * 0.87f
+                    val progress = ((phase / (2f * PI.toFloat())) + i * 0.13f) % 1f
+                    val mx = w * (0.12f + 0.76f * ((i * 0.37f) % 1f) + 0.06f * sin(slow + seed))
+                    val my = h * (1.0f - progress)
+                    val mAlpha = sin(progress * PI.toFloat()) * 0.55f * a
+                    val mr = 2.5f + (i % 3) * 1.8f
+                    drawCircle(
+                        color = if (i % 2 == 0) Color.White.copy(alpha = mAlpha) else JarvisCyan.copy(alpha = mAlpha),
+                        radius = mr,
+                        center = Offset(mx, my)
+                    )
+                }
+
+                // 6. Subtle top obsidian vignette so header text stays ultra crisp
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0xFF030306).copy(alpha = 0.68f * a),
+                            Color.Transparent
+                        ),
+                        startY = 0f,
+                        endY = h * 0.24f
+                    )
                 )
             }
         }
@@ -517,6 +598,176 @@ fun LiquidGlassQuickPill(
             fontWeight = FontWeight.Medium,
             color = Color.White.copy(alpha = 0.92f)
         )
+    }
+}
+
+/**
+ * World-class animated thinking & status bubble replacing flat progress spinners.
+ * Features a sweeping luminous specular border and 3 organically bouncing aurora dots.
+ */
+@Composable
+fun JarvisThinkingBubble(
+    status: String,
+    modifier: Modifier = Modifier
+) {
+    val infinite = rememberInfiniteTransition(label = "jarvis_thinking_bubble")
+    val phase by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "thinking_dot_phase"
+    )
+    val sweep by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "thinking_border_sweep"
+    )
+    val shape = RoundedCornerShape(999.dp)
+    val dotColors = listOf(JarvisCrimson, JarvisMagenta, JarvisCyan)
+    val rimBrush = Brush.horizontalGradient(
+        colors = listOf(
+            JarvisBlue.copy(alpha = 0.25f + 0.45f * sweep),
+            JarvisMagenta.copy(alpha = 0.72f),
+            Color.White.copy(alpha = 0.52f),
+            JarvisCyan.copy(alpha = 0.35f + 0.45f * (1f - sweep))
+        )
+    )
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier
+            .clip(shape)
+            .background(Color(0xA80B0C18))
+            .border(1.dp, rimBrush, shape)
+            .padding(horizontal = 16.dp, vertical = 11.dp)
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            for (i in 0..2) {
+                val wave = 0.5f + 0.5f * sin(phase - i * 1.15f)
+                val dotSize = (6.5f + wave * 3.5f).dp
+                val dotAlpha = 0.42f + wave * 0.58f
+                Box(
+                    modifier = Modifier
+                        .size(dotSize)
+                        .clip(CircleShape)
+                        .background(dotColors[i].copy(alpha = dotAlpha))
+                )
+            }
+        }
+        Text(
+            text = status,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            color = Color.White.copy(alpha = 0.88f)
+        )
+    }
+}
+
+/**
+ * Clean uppercase editorial section header used in grouped settings & lists.
+ */
+@Composable
+fun GlassSectionLabel(
+    text: String,
+    modifier: Modifier = Modifier
+) {
+    Text(
+        text = text.uppercase(),
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = Color.White.copy(alpha = 0.48f),
+        modifier = modifier.padding(start = 8.dp, top = 6.dp, bottom = 2.dp)
+    )
+}
+
+/**
+ * Circular tinted liquid-glass icon badge used across Settings, Projects, Memories & Menus.
+ */
+@Composable
+fun GlassIconBadge(
+    icon: ImageVector,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 36.dp,
+    iconSize: Dp = 18.dp
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(tint.copy(alpha = 0.16f))
+            .border(1.dp, tint.copy(alpha = 0.34f), CircleShape)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(iconSize)
+        )
+    }
+}
+
+/**
+ * Modern iOS/Arc-style grouped row inside a LiquidGlassSurface container.
+ */
+@Composable
+fun GlassSettingRow(
+    icon: ImageVector,
+    iconTint: Color,
+    title: String,
+    subtitle: String? = null,
+    onClick: (() -> Unit)? = null,
+    showChevron: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    val rowMod = Modifier
+        .fillMaxWidth()
+        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        .padding(horizontal = 16.dp, vertical = 13.dp)
+    Row(
+        modifier = rowMod,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        GlassIconBadge(icon = icon, tint = iconTint)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = Color.White
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(1.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.58f)
+                )
+            }
+        }
+        if (trailing != null) {
+            trailing()
+        } else if (showChevron) {
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.45f),
+                modifier = Modifier.size(20.dp)
+            )
+        }
     }
 }
 
