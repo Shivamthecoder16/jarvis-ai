@@ -331,7 +331,7 @@ CREATE TABLE IF NOT EXISTS usage_records (
 CREATE INDEX IF NOT EXISTS idx_usage_records_created ON usage_records(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_usage_records_route ON usage_records(route, status_code);
 
--- Zero-cost Semantic RAG Knowledge Base (additive; works on SQLite and Neon PostgreSQL)
+-- Zero-cost Semantic RAG Knowledge Base (additive, works on SQLite and Neon PostgreSQL)
 CREATE TABLE IF NOT EXISTS knowledge_documents (
     id TEXT PRIMARY KEY,
     owner_user_id TEXT NOT NULL DEFAULT 'public',
