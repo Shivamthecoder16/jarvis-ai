@@ -105,7 +105,6 @@ import com.jarvis.companion.ui.components.LiquidGlassCircleButton
 import com.jarvis.companion.ui.components.LiquidGlassQuickPill
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import com.jarvis.companion.ui.components.GeminiSparkleLogo
 import com.jarvis.companion.ui.components.JarvisThinkingBubble
 import com.jarvis.companion.ui.components.LiquidGlassSurface
 import com.jarvis.companion.ui.components.MarkdownMessage
@@ -451,7 +450,7 @@ fun ChatWorkspaceScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(18.dp)
                             ) {
-                                GeminiSparkleLogo(size = 46.dp, reduceMotion = reduceMotion)
+                                JarvisLuminousEmblem(size = 64.dp, reduceMotion = reduceMotion)
                                 Text(
                                     text = heroGreeting,
                                     style = MaterialTheme.typography.headlineMedium.copy(
