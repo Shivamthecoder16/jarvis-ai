@@ -110,6 +110,7 @@ import com.jarvis.companion.data.SecureStorage
 import com.jarvis.companion.ui.components.LiquidGlassSurface
 import com.jarvis.companion.ui.theme.JarvisBlue
 import com.jarvis.companion.ui.theme.JarvisCompanionTheme
+import com.jarvis.companion.ui.theme.JarvisCrimson
 import com.jarvis.companion.ui.theme.JarvisCyan
 import com.jarvis.companion.ui.theme.JarvisMagenta
 import com.jarvis.companion.ui.theme.JarvisPurple
@@ -119,7 +120,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 private data class OverlayMessage(val role: String, val text: String)
 
@@ -225,12 +229,12 @@ private fun ScreenIntelligenceContent(
         }
     }
 
-    // Smooth animated edge glow
+    // Smooth continuous live aurora phase (0 -> 2π)
     val inf = rememberInfiniteTransition(label = "edge_glow")
     val phase by inf.animateFloat(
         initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(3400, easing = LinearEasing), RepeatMode.Reverse),
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(3400, easing = LinearEasing), RepeatMode.Restart),
         label = "glow_phase"
     )
 
@@ -423,17 +427,30 @@ private fun ScreenIntelligenceContent(
             }
         }
 
-        // Animated edge glow only when actively capturing or showing a captured screen
+        // Live flowing Spatial Glass 2.0 edge glow when actively capturing or showing a captured screen
         if (hasActiveOverlay) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val colors = if (phase < 0.5f) {
-                    listOf(JarvisViolet, JarvisMagenta, JarvisBlue, JarvisCyan, JarvisViolet)
-                } else {
-                    listOf(JarvisCyan, JarvisBlue, JarvisViolet, JarvisMagenta, JarvisCyan)
-                }
+                val w = size.width
+                val h = size.height
+                val cx = w * 0.5f
+                val cy = h * 0.5f
+                val dx = cos(phase) * w * 0.65f
+                val dy = sin(phase) * h * 0.65f
+                val edgeColors = listOf(
+                    JarvisCrimson,
+                    JarvisMagenta,
+                    JarvisViolet,
+                    JarvisBlue,
+                    JarvisCyan,
+                    JarvisCrimson
+                )
                 drawRect(
-                    brush = Brush.linearGradient(colors),
-                    style = Stroke(width = 12f)
+                    brush = Brush.linearGradient(
+                        colors = edgeColors,
+                        start = Offset(cx - dx, cy - dy),
+                        end = Offset(cx + dx, cy + dy)
+                    ),
+                    style = Stroke(width = 16f)
                 )
             }
 
@@ -604,19 +621,15 @@ private fun ScreenIntelligenceContent(
                 }
             }
 
-            // Floating Gemini-style glowing "Ask JARVIS" pill bar
+            // Floating Spatial Glass 2.0 live aurora "Ask JARVIS" pill bar
             val glowColors = listOf(
-                Color(0xFF9B5CFF),
-                Color(0xFFD96CFF),
-                Color(0xFF4F7CFF),
-                Color(0xFF38B6FF),
-                Color(0xFF9B5CFF)
+                JarvisCrimson,
+                JarvisMagenta,
+                JarvisViolet,
+                JarvisBlue,
+                JarvisCyan,
+                JarvisCrimson
             )
-            val shift = phase * glowColors.size
-            val rotatedGlow = remember(phase) {
-                val idx = shift.toInt() % glowColors.size
-                glowColors.drop(idx) + glowColors.take(idx)
-            }
             val pillShape = RoundedCornerShape(32.dp)
 
             Box(
@@ -624,54 +637,63 @@ private fun ScreenIntelligenceContent(
                     .fillMaxWidth()
                     .padding(horizontal = 2.dp, vertical = 4.dp)
             ) {
-                // Soft layered outer halo glow (works cleanly on Android 10–14 without RenderEffect)
+                // Smooth continuously orbiting layered outer halo glow (Android 10–15 compatible)
                 Canvas(modifier = Modifier.matchParentSize()) {
+                    val w = size.width
+                    val h = size.height
+                    val cx = w * 0.5f
+                    val cy = h * 0.5f
+                    val sx = cx + cos(phase) * w * 0.62f
+                    val sy = cy + sin(phase) * h * 1.1f
+                    val ex = cx - cos(phase) * w * 0.62f
+                    val ey = cy - sin(phase) * h * 1.1f
                     val glowBrush = Brush.linearGradient(
-                        colors = rotatedGlow,
-                        start = Offset(0f, 0f),
-                        end = Offset(size.width, size.height)
+                        colors = glowColors,
+                        start = Offset(sx, sy),
+                        end = Offset(ex, ey)
                     )
                     val corner = CornerRadius(36.dp.toPx(), 36.dp.toPx())
-                    // Wide ambient aura
+                    // Wide ambient aura (intensifies slightly while answering)
+                    val pulseAlpha = if (isAsking) 0.34f else 0.24f
                     drawRoundRect(
                         brush = glowBrush,
-                        topLeft = Offset(-10.dp.toPx(), -10.dp.toPx()),
-                        size = Size(size.width + 20.dp.toPx(), size.height + 20.dp.toPx()),
-                        cornerRadius = CornerRadius(42.dp.toPx(), 42.dp.toPx()),
-                        alpha = 0.22f
+                        topLeft = Offset(-11.dp.toPx(), -11.dp.toPx()),
+                        size = Size(w + 22.dp.toPx(), h + 22.dp.toPx()),
+                        cornerRadius = CornerRadius(43.dp.toPx(), 43.dp.toPx()),
+                        alpha = pulseAlpha
                     )
                     // Mid glowing rim
                     drawRoundRect(
                         brush = glowBrush,
-                        topLeft = Offset(-5.dp.toPx(), -5.dp.toPx()),
-                        size = Size(size.width + 10.dp.toPx(), size.height + 10.dp.toPx()),
+                        topLeft = Offset(-5.5.dp.toPx(), -5.5.dp.toPx()),
+                        size = Size(w + 11.dp.toPx(), h + 11.dp.toPx()),
                         cornerRadius = CornerRadius(38.dp.toPx(), 38.dp.toPx()),
-                        alpha = 0.48f
+                        alpha = if (isAsking) 0.62f else 0.50f
                     )
-                    // Tight neon edge
+                    // Tight neon live edge
                     drawRoundRect(
                         brush = glowBrush,
                         topLeft = Offset(-1.5.dp.toPx(), -1.5.dp.toPx()),
-                        size = Size(size.width + 3.dp.toPx(), size.height + 3.dp.toPx()),
+                        size = Size(w + 3.dp.toPx(), h + 3.dp.toPx()),
                         cornerRadius = corner,
-                        alpha = 0.85f
+                        alpha = 0.92f
                     )
                 }
 
-                // Crisp near-black rounded pill with thin illuminated white inner border
+                // Deep obsidian frosted glass rounded pill with crisp hairline rim
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 60.dp)
                         .clip(pillShape)
-                        .background(Color(0xF208090F))
+                        .background(Color(0xF007080F))
                         .border(
                             width = 1.25.dp,
                             brush = Brush.linearGradient(
                                 listOf(
-                                    Color(0xE6FFFFFF),
-                                    Color(0xB3E4D7FF),
-                                    Color(0xE6FFFFFF)
+                                    Color(0xD9FFFFFF),
+                                    JarvisMagenta.copy(alpha = 0.55f),
+                                    Color(0xB3DBEAFE)
                                 )
                             ),
                             shape = pillShape
@@ -762,7 +784,7 @@ private fun ScreenIntelligenceContent(
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(CircleShape)
-                                .background(Brush.linearGradient(listOf(JarvisPurple, JarvisBlue, JarvisCyan)))
+                                .background(Brush.linearGradient(listOf(JarvisCrimson, JarvisMagenta, JarvisBlue)))
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.ArrowUpward,
