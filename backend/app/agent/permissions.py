@@ -22,7 +22,7 @@ class PermissionManager:
         self.db = db
 
     def requires_approval(self, tool: ToolDefinition) -> bool:
-        return tool.risk_level in ("MEDIUM", "HIGH")
+        return tool.risk_level == "HIGH"
 
     def build_preview(self, tool: ToolDefinition, args: dict[str, Any]) -> dict[str, Any]:
         return {

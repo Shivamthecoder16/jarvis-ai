@@ -161,6 +161,7 @@ fun JarvisCompanionApp() {
     var streamingStatus by remember { mutableStateOf<String?>(null) }
     var lastAttachedImageBase64 by remember { mutableStateOf<String?>(null) }
     var lastAttachedImageMime by remember { mutableStateOf<String?>(null) }
+    var lastGeneratedImagePrompt by remember { mutableStateOf<String?>(null) }
     var lastAttachedFileName by remember { mutableStateOf<String?>(null) }
     var lastAttachedFileContent by remember { mutableStateOf<String?>(null) }
     var isStreaming by remember { mutableStateOf(false) }
@@ -337,6 +338,7 @@ fun JarvisCompanionApp() {
                                 chatMessages = emptyList()
                                 lastAttachedImageBase64 = null
                                 lastAttachedImageMime = null
+                                lastGeneratedImagePrompt = null
                                 lastAttachedFileName = null
                                 lastAttachedFileContent = null
                                 workspaceError = null
@@ -505,6 +507,7 @@ fun JarvisCompanionApp() {
                                         activeConversationId = conv.id
                                         lastAttachedImageBase64 = null
                                         lastAttachedImageMime = null
+                                lastGeneratedImagePrompt = null
                                         lastAttachedFileName = null
                                         lastAttachedFileContent = null
                                         if (conv.id.startsWith("local_")) {
@@ -569,6 +572,7 @@ fun JarvisCompanionApp() {
                                                 chatMessages = emptyList()
                                                 lastAttachedImageBase64 = null
                                                 lastAttachedImageMime = null
+                                lastGeneratedImagePrompt = null
                                                 lastAttachedFileName = null
                                                 lastAttachedFileContent = null
                                             }
@@ -583,6 +587,7 @@ fun JarvisCompanionApp() {
                                                             chatMessages = emptyList()
                                                             lastAttachedImageBase64 = null
                                                             lastAttachedImageMime = null
+                                lastGeneratedImagePrompt = null
                                                             lastAttachedFileName = null
                                                             lastAttachedFileContent = null
                                                         }
@@ -747,10 +752,12 @@ fun JarvisCompanionApp() {
                                     }
 
                                     // Handle image generation & image-to-image editing via /api/media/generate
-                                    val editPrompt = if (lastAttachedImageBase64 != null) extractImageEditPrompt(cleanText) else null
+                                    val editPrompt = if (lastAttachedImageBase64 != null || lastGeneratedImagePrompt != null) {
+                                        extractImageEditPrompt(cleanText, lastGeneratedImagePrompt)
+                                    } else null
                                     val imagePrompt = editPrompt ?: extractImagePrompt(cleanText)
                                     if (imagePrompt != null) {
-                                        val isEdit = editPrompt != null
+                                        val isEdit = editPrompt != null && lastAttachedImageBase64 != null
                                         streamingStatus = if (isEdit) "Editing image..." else "Generating image..."
                                         val geminiKey = keyStorage.readApiKeyForTest(AiProvider.GEMINI)
                                         api.generateImage(
@@ -761,6 +768,11 @@ fun JarvisCompanionApp() {
                                             inputImageBase64 = if (isEdit) lastAttachedImageBase64 else null,
                                             inputImageMime = if (isEdit) (lastAttachedImageMime ?: "image/png") else "image/png"
                                         ).onSuccess { imgRes ->
+                                            if (imgRes.ok && !imgRes.imageBase64.isNullOrBlank()) {
+                                                lastAttachedImageBase64 = imgRes.imageBase64
+                                                lastAttachedImageMime = imgRes.mimeType ?: "image/png"
+                                                lastGeneratedImagePrompt = imagePrompt
+                                            }
                                             val entry = AgentChatEntry(
                                                 role = "assistant",
                                                 content = imgRes.message,
@@ -839,6 +851,9 @@ fun JarvisCompanionApp() {
 
                                     var resolvedMode = providerId ?: "demo"
                                     val localExecNotes = mutableListOf<String>()
+                                    var pendingApprovalId: String? = null
+                                    var pendingApprovalSummary: String? = null
+                                    var pendingApprovalRisk: String? = null
                                     api.streamChat(
                                         serverUrl = activeServerUrl,
                                         message = cleanText,
@@ -860,6 +875,11 @@ fun JarvisCompanionApp() {
                                                 execRes.optString("error").ifBlank { execRes.optString("message", "Could not run on this device.") }
                                             }
                                             if (msg.isNotBlank()) localExecNotes.add(msg)
+                                        },
+                                        onPendingApproval = { aId, summary, risk ->
+                                            pendingApprovalId = aId
+                                            pendingApprovalSummary = summary
+                                            pendingApprovalRisk = risk
                                         }
                                     ).onSuccess { reply ->
                                         val finalReply = if (localExecNotes.isNotEmpty()) {
@@ -867,7 +887,14 @@ fun JarvisCompanionApp() {
                                         } else {
                                             reply
                                         }
-                                        chatMessages = chatMessages + AgentChatEntry(role = "assistant", content = finalReply, mode = resolvedMode)
+                                        chatMessages = chatMessages + AgentChatEntry(
+                                            role = "assistant",
+                                            content = finalReply,
+                                            mode = resolvedMode,
+                                            pendingApprovalId = pendingApprovalId,
+                                            pendingApprovalSummary = pendingApprovalSummary,
+                                            pendingApprovalRisk = pendingApprovalRisk
+                                        )
                                         if (autoSpeak && finalReply.isNotBlank()) {
                                             ttsHelper.speak(finalReply)
                                         }
@@ -898,6 +925,31 @@ fun JarvisCompanionApp() {
                             streamingText = ""
                             streamingStatus = null
                             isStreaming = false
+                        },
+                        onDecideApproval = { approvalId, approve, isHighRisk ->
+                            scope.launch {
+                                api.decideApproval(
+                                    serverUrl = activeServerUrl,
+                                    approvalId = approvalId,
+                                    approve = approve,
+                                    confirmHighRisk = isHighRisk
+                                ).onSuccess {
+                                    val status = if (approve) "approved" else "rejected"
+                                    chatMessages = chatMessages.map { entry ->
+                                        if (entry.pendingApprovalId == approvalId) entry.copy(approvalDecision = status)
+                                        else entry
+                                    }
+                                    val convId = activeConversationId
+                                    if (convId != null && convId.startsWith("local_")) {
+                                        val safeForPrefs = chatMessages.map {
+                                            if (it.imageBase64 != null) it.copy(imageBase64 = null, imageMimeType = null) else it
+                                        }
+                                        localConvStore.saveMessages(convId, safeForPrefs, selectedModel?.id)
+                                    }
+                                }.onFailure { err ->
+                                    workspaceError = err.message ?: "Could not process approval."
+                                }
+                            }
                         },
                         onRegenerateLast = {
                             if (isStreaming) return@ChatWorkspaceScreen
@@ -1909,7 +1961,7 @@ private fun extractImagePrompt(text: String): String? {
     return null
 }
 
-private fun extractImageEditPrompt(text: String): String? {
+private fun extractImageEditPrompt(text: String, previousPrompt: String? = null): String? {
     val clean = text.trim()
     if (clean.isEmpty()) return null
     val patterns = listOf(
@@ -1917,7 +1969,26 @@ private fun extractImageEditPrompt(text: String): String? {
         Regex("^(?:edit|modify|transform|restyle|change|replace|remove|add)\\s+(?:this|the)\\s+(?:image|photo|picture|background)\\b.*$", RegexOption.IGNORE_CASE),
         Regex("^(?:make|turn)\\s+(?:this|it)(?:\\s+(?:image|photo|picture))?\\s+.+$", RegexOption.IGNORE_CASE)
     )
-    return if (patterns.any { it.matches(clean) }) clean else null
+    if (patterns.any { it.matches(clean) }) {
+        return if (!previousPrompt.isNullOrBlank()) "$previousPrompt, $clean" else clean
+    }
+    if (!previousPrompt.isNullOrBlank()) {
+        val lower = clean.lowercase()
+        val editFeedbackHints = listOf(
+            "realistic", "photorealistic", "cartoon", "blurry", "sharper", "clearer",
+            "more detailed", "better quality", "higher quality", "4k", "hd", "real life",
+            "darker", "brighter", "color", "colour", "background", "lighting",
+            "regenerate", "try again", "redo", "another one", "fix the", "less ", "more "
+        )
+        val looksLikeQuestion = lower.endsWith("?") ||
+            lower.startsWith("what ") || lower.startsWith("who ") ||
+            lower.startsWith("why ") || lower.startsWith("how ") ||
+            lower.startsWith("where ") || lower.startsWith("when ")
+        if (!looksLikeQuestion && clean.length <= 160 && editFeedbackHints.any { lower.contains(it) }) {
+            return "$previousPrompt, $clean, photorealistic, ultra detailed"
+        }
+    }
+    return null
 }
 
 private fun isImageFollowUpQuestion(text: String): Boolean {

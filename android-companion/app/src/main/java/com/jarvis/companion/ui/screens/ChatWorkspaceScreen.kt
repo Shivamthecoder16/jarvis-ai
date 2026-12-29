@@ -154,6 +154,7 @@ fun ChatWorkspaceScreen(
     onStopScreenUse: () -> Unit = {},
     onStopStreaming: () -> Unit = {},
     onRegenerateLast: () -> Unit = {},
+    onDecideApproval: (approvalId: String, approve: Boolean, isHighRisk: Boolean) -> Unit = { _, _, _ -> },
     userName: String? = null,
     reduceMotion: Boolean = false
 ) {
@@ -503,6 +504,47 @@ fun ChatWorkspaceScreen(
                                                 Spacer(modifier = Modifier.height(10.dp))
                                             }
                                             MarkdownMessage(content = msg.content)
+                                            if (!msg.pendingApprovalId.isNullOrBlank()) {
+                                                Spacer(modifier = Modifier.height(8.dp))
+                                                val isHigh = msg.pendingApprovalRisk.equals("HIGH", ignoreCase = true)
+                                                val decision = msg.approvalDecision
+                                                if (decision != null) {
+                                                    val badgeColor = if (decision == "approved") JarvisEmerald else JarvisRose
+                                                    Text(
+                                                        text = if (decision == "approved") "Approved & executed" else "Denied",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = badgeColor
+                                                    )
+                                                } else {
+                                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                        if (!msg.pendingApprovalSummary.isNullOrBlank()) {
+                                                            Text(
+                                                                text = msg.pendingApprovalSummary,
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
+                                                        }
+                                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                            Button(
+                                                                onClick = { onDecideApproval(msg.pendingApprovalId, true, isHigh) },
+                                                                colors = ButtonDefaults.buttonColors(containerColor = JarvisEmerald),
+                                                                shape = RoundedCornerShape(10.dp),
+                                                                modifier = Modifier.height(34.dp)
+                                                            ) {
+                                                                Text("Approve", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                                                            }
+                                                            OutlinedButton(
+                                                                onClick = { onDecideApproval(msg.pendingApprovalId, false, isHigh) },
+                                                                shape = RoundedCornerShape(10.dp),
+                                                                modifier = Modifier.height(34.dp)
+                                                            ) {
+                                                                Text("Deny", style = MaterialTheme.typography.labelMedium, color = JarvisRose)
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
                                             Spacer(modifier = Modifier.height(6.dp))
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,

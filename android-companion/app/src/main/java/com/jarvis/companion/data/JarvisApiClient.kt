@@ -357,7 +357,8 @@ class JarvisApiClient(
         onStatus: (String) -> Unit = {},
         onDelta: (String) -> Unit = {},
         onModeResolved: (String) -> Unit = {},
-        onDeviceAction: (commandId: String, type: String, payload: JSONObject) -> Unit = { _, _, _ -> }
+        onDeviceAction: (commandId: String, type: String, payload: JSONObject) -> Unit = { _, _, _ -> },
+        onPendingApproval: (approvalId: String, summary: String, riskLevel: String) -> Unit = { _, _, _ -> }
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val base = normalizeHttpsUrl(serverUrl)
@@ -426,6 +427,20 @@ class JarvisApiClient(
                                         if (fullReply.isEmpty() && resolved.isNotBlank()) {
                                             fullReply.append(resolved)
                                             onDelta(resolved)
+                                        }
+                                        val approvals = resObj?.optJSONArray("pending_approvals")
+                                            ?: resObj?.optJSONObject("meta")?.optJSONArray("pending_approvals")
+                                        if (approvals != null && approvals.length() > 0) {
+                                            val first = approvals.optJSONObject(0)
+                                            val aId = first?.optString("id", "").orEmpty()
+                                            if (aId.isNotBlank()) {
+                                                val preview = first?.optJSONObject("preview")
+                                                val summary = preview?.optString("summary", "")
+                                                    ?.ifBlank { first?.optString("tool_name", "Action requires confirmation") }
+                                                    ?: "Action requires confirmation"
+                                                val risk = first?.optString("risk_level", "HIGH").orEmpty().ifBlank { "HIGH" }
+                                                onPendingApproval(aId, summary, risk)
+                                            }
                                         }
                                     }
                                 }
@@ -790,6 +805,34 @@ class JarvisApiClient(
                 if (!resp.isSuccessful) {
                     val detail = runCatching { JSONObject(body).optString("detail") }.getOrDefault("")
                     throw IllegalStateException(detail.ifBlank { "Screen planner error (HTTP ${resp.code})" })
+                }
+                JSONObject(body)
+            }
+        }
+    }
+
+    suspend fun decideApproval(
+        serverUrl: String,
+        approvalId: String,
+        approve: Boolean,
+        confirmHighRisk: Boolean = true,
+        note: String = ""
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = normalizeHttpsUrl(serverUrl)
+            val payload = JSONObject()
+                .put("decision", if (approve) "approve" else "reject")
+                .put("confirm_high_risk", approve && confirmHighRisk)
+                .put("note", note.take(500))
+            val req = Request.Builder()
+                .url("$base/api/approvals/$approvalId/decide")
+                .post(payload.toString().toRequestBody(jsonMedia))
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    val detail = runCatching { JSONObject(body).optString("detail") }.getOrDefault("")
+                    throw IllegalStateException(detail.ifBlank { "Approval decision failed (HTTP ${resp.code})" })
                 }
                 JSONObject(body)
             }

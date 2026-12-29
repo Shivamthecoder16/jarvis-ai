@@ -5,7 +5,11 @@ data class AgentChatEntry(
     val content: String,
     val mode: String = "demo",
     val imageBase64: String? = null,
-    val imageMimeType: String? = null
+    val imageMimeType: String? = null,
+    val pendingApprovalId: String? = null,
+    val pendingApprovalSummary: String? = null,
+    val pendingApprovalRisk: String? = null,
+    val approvalDecision: String? = null
 )
 
 data class AgentGoalEntry(
