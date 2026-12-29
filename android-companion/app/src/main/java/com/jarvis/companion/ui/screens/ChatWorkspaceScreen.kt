@@ -79,6 +79,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -102,9 +103,15 @@ import com.jarvis.companion.ui.components.LiquidGlassAuroraCard
 import com.jarvis.companion.ui.components.LiquidGlassChip
 import com.jarvis.companion.ui.components.LiquidGlassCircleButton
 import com.jarvis.companion.ui.components.LiquidGlassQuickPill
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import com.jarvis.companion.ui.components.GeminiSparkleLogo
 import com.jarvis.companion.ui.components.JarvisThinkingBubble
 import com.jarvis.companion.ui.components.LiquidGlassSurface
 import com.jarvis.companion.ui.components.MarkdownMessage
+import com.jarvis.companion.ui.theme.GeminiBlue
+import com.jarvis.companion.ui.theme.GeminiLightBlue
+import com.jarvis.companion.ui.theme.GeminiSkyBlue
 import com.jarvis.companion.ui.theme.JarvisBlue
 import com.jarvis.companion.ui.theme.JarvisCrimson
 import com.jarvis.companion.ui.theme.JarvisCyan
@@ -160,6 +167,7 @@ fun ChatWorkspaceScreen(
     var input by remember { mutableStateOf("") }
     var showModelSheet by remember { mutableStateOf(false) }
     var showAttachSheet by remember { mutableStateOf(false) }
+    var showMoreIdeas by remember { mutableStateOf(false) }
     var voiceLoopActive by remember { mutableStateOf(false) }
     var wasStreaming by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -276,71 +284,92 @@ fun ChatWorkspaceScreen(
                 .navigationBarsPadding()
                 .imePadding()
         ) {
-            // Exact Liquid Glass Top Bar: Menu circle | ⚡ Model pill | Mode/Chat circle
+            // Minimalist Gemini Top Bar: Menu + model dropdown left, mode toggle + avatar right
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                LiquidGlassCircleButton(
-                    icon = Icons.Rounded.Menu,
-                    contentDescription = "Open menu",
-                    onClick = onToggleSidebar,
-                    size = 44.dp,
-                    iconSize = 20.dp
-                )
-
-                LiquidGlassSurface(
-                    cornerRadius = 999.dp,
-                    tintAlpha = 0.62f,
-                    borderAlpha = 0.30f,
-                    accentGlow = Color.White,
-                    modifier = Modifier
-                        .padding(horizontal = 10.dp)
-                        .clickable { showModelSheet = true }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                    IconButton(
+                        onClick = onToggleSidebar,
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Bolt,
-                            contentDescription = null,
-                            tint = Color(0xFFFDE047),
-                            modifier = Modifier.size(16.dp)
+                            imageVector = Icons.Rounded.Menu,
+                            contentDescription = "Open menu",
+                            tint = Color.White.copy(alpha = 0.88f),
+                            modifier = Modifier.size(22.dp)
                         )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { showModelSheet = true }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         Text(
-                            text = selectedModel?.displayName ?: "JARVIS AI",
-                            style = MaterialTheme.typography.titleSmall,
+                            text = selectedModel?.displayName ?: "JARVIS",
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
                             fontWeight = FontWeight.Medium,
-                            color = Color.White,
+                            color = Color.White.copy(alpha = 0.94f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 170.dp)
+                            modifier = Modifier.widthIn(max = 190.dp)
                         )
                         Icon(
-                            imageVector = Icons.Rounded.Tune,
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
                             contentDescription = "Choose model",
-                            tint = Color.White.copy(alpha = 0.72f),
-                            modifier = Modifier.size(15.dp)
+                            tint = Color.White.copy(alpha = 0.64f),
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
 
-                LiquidGlassCircleButton(
-                    icon = if (mode == AppMode.AGENT) Icons.Rounded.AutoAwesome else Icons.Rounded.ChatBubbleOutline,
-                    contentDescription = if (mode == AppMode.AGENT) "Switch to Chat mode" else "Switch to Agent mode",
-                    onClick = {
-                        onModeChange(if (mode == AppMode.CHAT) AppMode.AGENT else AppMode.CHAT)
-                    },
-                    size = 44.dp,
-                    iconSize = 19.dp,
-                    accentTint = if (mode == AppMode.AGENT) JarvisMagenta else null,
-                    activeGlow = mode == AppMode.AGENT
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    IconButton(
+                        onClick = {
+                            onModeChange(if (mode == AppMode.CHAT) AppMode.AGENT else AppMode.CHAT)
+                        },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (mode == AppMode.AGENT) Icons.Rounded.AutoAwesome else Icons.Rounded.ChatBubbleOutline,
+                            contentDescription = if (mode == AppMode.AGENT) "Switch to Chat mode" else "Switch to Task mode",
+                            tint = if (mode == AppMode.AGENT) GeminiLightBlue else Color.White.copy(alpha = 0.82f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    val avatarLetter = userName?.trim()?.firstOrNull()?.uppercaseChar()?.toString() ?: "J"
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.linearGradient(listOf(GeminiBlue, Color(0xFF8B5CF6)))
+                            )
+                            .clickable { onToggleSidebar() }
+                    ) {
+                        Text(
+                            text = avatarLetter,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White
+                        )
+                    }
+                }
             }
 
             if (screenUseArmed) {
@@ -401,50 +430,96 @@ fun ChatWorkspaceScreen(
             if (mode == AppMode.CHAT) {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     if (messages.isEmpty() && streamingText.isEmpty()) {
-                        // Exact reference Liquid Glass Home Screen
+                        // Minimalist Gemini-inspired Home Screen matching user's screenshots
+                        val firstName = userName?.trim()?.substringBefore(' ')?.take(20).orEmpty()
+                        val heroGreeting = if (firstName.isNotEmpty()) {
+                            "What can I help with, $firstName?"
+                        } else {
+                            "What can I help with?"
+                        }
                         Column(
-                            horizontalAlignment = Alignment.Start,
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
                             modifier = Modifier
-                                .fillMaxWidth()
+                                .fillMaxSize()
                                 .widthIn(max = 600.dp)
                                 .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 22.dp, vertical = 20.dp)
+                                .padding(horizontal = 24.dp, vertical = 16.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "How can I help\nyou?",
-                                style = MaterialTheme.typography.displaySmall.copy(
-                                    fontSize = 38.sp,
-                                    lineHeight = 44.sp,
-                                    letterSpacing = (-0.6).sp
-                                ),
-                                fontWeight = FontWeight.Normal,
-                                color = Color.White,
-                                textAlign = TextAlign.Start
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            LiquidGlassAuroraCard(
-                                title = "Creative images",
-                                subtitle = "Personalized Art Creation",
-                                icon = Icons.Rounded.Image,
-                                auroraStart = JarvisCrimson,
-                                auroraEnd = JarvisMagenta,
-                                onClick = { input = "Create an image of " }
-                            )
-                            LiquidGlassAuroraCard(
-                                title = "Online search",
-                                subtitle = "AI-powered web search",
-                                icon = Icons.Rounded.Language,
-                                auroraStart = JarvisPurple,
-                                auroraEnd = JarvisCyan,
-                                onClick = {
-                                    if (!isStreaming) {
-                                        input = "Search the web for "
-                                    }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(18.dp)
+                            ) {
+                                GeminiSparkleLogo(size = 46.dp, reduceMotion = reduceMotion)
+                                Text(
+                                    text = heroGreeting,
+                                    style = MaterialTheme.typography.headlineMedium.copy(
+                                        fontSize = 28.sp,
+                                        lineHeight = 35.sp,
+                                        letterSpacing = (-0.4).sp
+                                    ),
+                                    fontWeight = FontWeight.Normal,
+                                    color = Color(0xFFF3F4F6),
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 36.dp, bottom = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                GeminiSuggestionRow(
+                                    icon = Icons.Rounded.Image,
+                                    label = "Create a stunning image"
+                                ) { input = "Create an image of " }
+                                GeminiSuggestionRow(
+                                    icon = Icons.Rounded.Public,
+                                    label = "Search the web for latest news"
+                                ) { if (!isStreaming) onSendChat("Search the web for today's top tech news") }
+                                GeminiSuggestionRow(
+                                    icon = Icons.Rounded.Description,
+                                    label = "Summarize a PDF or document"
+                                ) { filePicker.launch(arrayOf("text/*", "application/json", "application/pdf")) }
+
+                                if (showMoreIdeas) {
+                                    GeminiSuggestionRow(
+                                        icon = Icons.Rounded.Code,
+                                        label = "Write clean Python code"
+                                    ) { if (!isStreaming) onSendChat("Write a clean Python function to sort a list of dictionaries by key") }
+                                    GeminiSuggestionRow(
+                                        icon = Icons.Rounded.Edit,
+                                        label = "Draft a polite reply"
+                                    ) { input = "Draft a polite reply to " }
+                                    GeminiSuggestionRow(
+                                        icon = Icons.Rounded.Devices,
+                                        label = "Turn on my flashlight"
+                                    ) { if (!isStreaming) onSendChat("Turn on flashlight") }
                                 }
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
+
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { showMoreIdeas = !showMoreIdeas }
+                                        .padding(horizontal = 4.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (showMoreIdeas) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                        contentDescription = null,
+                                        tint = Color.White.copy(alpha = 0.56f),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        text = if (showMoreIdeas) "Less ideas" else "More ideas",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Color.White.copy(alpha = 0.58f)
+                                    )
+                                }
+                            }
                         }
                     } else {
                         LazyColumn(
@@ -743,54 +818,78 @@ fun ChatWorkspaceScreen(
                 }
             }
 
-            // Quick-Action Glass Pills above Composer (exact reference layout)
-            if (mode == AppMode.CHAT && messages.isEmpty() && streamingText.isEmpty()) {
+            // Centered Gemini "Chat | Task" mode toggle pill above composer
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color(0xFF0E1320).copy(alpha = 0.55f))
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    LiquidGlassQuickPill(
-                        label = "Painter",
-                        icon = Icons.Rounded.Palette,
-                        onClick = { input = "Create an image of " }
-                    )
-                    LiquidGlassQuickPill(
-                        label = "Write",
-                        icon = Icons.Rounded.Edit,
-                        onClick = { input = "Write " }
-                    )
-                    LiquidGlassQuickPill(
-                        label = "Reply",
-                        icon = Icons.Rounded.ChatBubbleOutline,
-                        onClick = { input = "Draft a polite reply to " }
-                    )
+                    val isChat = mode == AppMode.CHAT
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (isChat) Color(0xFF282A30) else Color.Transparent)
+                            .clickable { onModeChange(AppMode.CHAT) }
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "Chat",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (isChat) FontWeight.Medium else FontWeight.Normal,
+                            color = if (isChat) Color.White else Color.White.copy(alpha = 0.72f)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (!isChat) Color(0xFF282A30) else Color.Transparent)
+                            .clickable { onModeChange(AppMode.AGENT) }
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "Task",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (!isChat) FontWeight.Medium else FontWeight.Normal,
+                            color = if (!isChat) Color.White else Color.White.copy(alpha = 0.72f)
+                        )
+                    }
                 }
             }
 
-            // Floating Stadium Liquid Glass Input Composer (+ | Ask me anything... | Mic / Send)
+            // Gemini Rounded Pill Composer (+ | Ask JARVIS | Mic | Blue Live Voice / Send)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
-                LiquidGlassSurface(
-                    cornerRadius = 999.dp,
-                    tintAlpha = 0.58f,
-                    borderAlpha = 0.36f,
-                    accentGlow = if (mode == AppMode.AGENT) JarvisMagenta else JarvisCyan,
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 780.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color(0xFF1A1C22).copy(alpha = 0.94f))
+                        .border(
+                            width = 1.dp,
+                            color = Color.White.copy(alpha = 0.08f),
+                            shape = RoundedCornerShape(999.dp)
+                        )
                         .animateContentSize()
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+                            .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(
@@ -810,18 +909,18 @@ fun ChatWorkspaceScreen(
                             placeholder = {
                                 Text(
                                     if (voiceLoopActive) "Hands-free listening..."
-                                    else if (mode == AppMode.CHAT) "Ask me anything..."
+                                    else if (mode == AppMode.CHAT) "Ask JARVIS"
                                     else "Tell JARVIS what to do...",
-                                    color = Color.White.copy(alpha = 0.64f)
+                                    color = Color.White.copy(alpha = 0.56f)
                                 )
                             },
                             maxLines = 4,
                             colors = TextFieldDefaults.colors(
                                 focusedTextColor = Color.White,
                                 unfocusedTextColor = Color.White,
-                                cursorColor = JarvisCyan,
-                                focusedPlaceholderColor = Color.White.copy(alpha = 0.64f),
-                                unfocusedPlaceholderColor = Color.White.copy(alpha = 0.64f),
+                                cursorColor = GeminiLightBlue,
+                                focusedPlaceholderColor = Color.White.copy(alpha = 0.56f),
+                                unfocusedPlaceholderColor = Color.White.copy(alpha = 0.56f),
                                 focusedContainerColor = Color.Transparent,
                                 unfocusedContainerColor = Color.Transparent,
                                 focusedIndicatorColor = Color.Transparent,
@@ -830,23 +929,29 @@ fun ChatWorkspaceScreen(
                             modifier = Modifier.weight(1f)
                         )
                         if (isStreaming) {
-                            LiquidGlassCircleButton(
-                                icon = Icons.Rounded.Stop,
-                                contentDescription = "Stop generating",
-                                onClick = onStopStreaming,
-                                size = 42.dp,
-                                iconSize = 20.dp,
-                                accentTint = JarvisCrimson,
-                                activeGlow = true
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(JarvisRose.copy(alpha = 0.85f))
+                                    .clickable { onStopStreaming() }
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Stop,
+                                    contentDescription = "Stop generating",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
                         } else if (input.isNotBlank()) {
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(42.dp)
+                                    .size(40.dp)
                                     .clip(CircleShape)
                                     .background(
-                                        Brush.linearGradient(listOf(JarvisCrimson, JarvisMagenta, JarvisBlue))
+                                        Brush.linearGradient(listOf(GeminiBlue, GeminiLightBlue))
                                     )
                                     .clickable {
                                         val trimmed = input.trim()
@@ -864,18 +969,41 @@ fun ChatWorkspaceScreen(
                                 )
                             }
                         } else {
-                            LiquidGlassCircleButton(
-                                icon = if (voiceLoopActive) Icons.Rounded.RecordVoiceOver else Icons.Rounded.Mic,
-                                contentDescription = "Voice input",
+                            IconButton(
                                 onClick = {
                                     voiceLoopActive = false
                                     launchVoiceInput()
                                 },
-                                size = 42.dp,
-                                iconSize = 20.dp,
-                                accentTint = if (voiceLoopActive) JarvisCyan else null,
-                                activeGlow = voiceLoopActive
-                            )
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Mic,
+                                    contentDescription = "Voice input",
+                                    tint = Color.White.copy(alpha = 0.84f),
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.size(4.dp))
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (voiceLoopActive) GeminiBlue else Color(0xFF203A76)
+                                    )
+                                    .clickable {
+                                        voiceLoopActive = !voiceLoopActive
+                                        if (voiceLoopActive) launchVoiceInput()
+                                    }
+                            ) {
+                                Icon(
+                                    imageVector = if (voiceLoopActive) Icons.Rounded.RecordVoiceOver else Icons.Rounded.GraphicEq,
+                                    contentDescription = "Hands-free live voice",
+                                    tint = Color(0xFFE3ECFF),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -1078,3 +1206,35 @@ private fun saveGeneratedImageToGallery(
         Toast.makeText(context, "Could not save image: ${err.message}", Toast.LENGTH_SHORT).show()
     }
 }
+
+@Composable
+private fun GeminiSuggestionRow(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.80f),
+            modifier = Modifier.size(20.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
+            color = Color.White.copy(alpha = 0.90f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+

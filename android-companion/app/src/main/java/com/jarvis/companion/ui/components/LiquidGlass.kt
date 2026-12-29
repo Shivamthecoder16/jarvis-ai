@@ -82,6 +82,70 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 
 /**
+ * Clean 4-point Gemini sparkle rendered with the official Google 4-color blend
+ * (Blue #4285F4, Red #EA4335, Yellow #FBBC04, Green #34A853) and gentle breathing scale.
+ */
+@Composable
+fun GeminiSparkleLogo(
+    size: Dp = 44.dp,
+    reduceMotion: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val scale = if (reduceMotion) {
+        1f
+    } else {
+        val inf = rememberInfiniteTransition(label = "gemini_sparkle_breathe")
+        val s by inf.animateFloat(
+            initialValue = 0.94f,
+            targetValue = 1.06f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(2600, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "sparkle_scale"
+        )
+        s
+    }
+    Canvas(modifier = modifier.size(size).scale(scale)) {
+        val w = this.size.width
+        val h = this.size.height
+        val cx = w * 0.5f
+        val cy = h * 0.5f
+        val path = Path().apply {
+            moveTo(cx, 0f)
+            quadraticBezierTo(cx, cy, w, cy)
+            quadraticBezierTo(cx, cy, cx, h)
+            quadraticBezierTo(cx, cy, 0f, cy)
+            quadraticBezierTo(cx, cy, cx, 0f)
+            close()
+        }
+        // Soft radial glow behind the sparkle
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0x554285F4), Color.Transparent),
+                center = Offset(cx, cy),
+                radius = w * 0.72f
+            ),
+            radius = w * 0.72f,
+            center = Offset(cx, cy)
+        )
+        drawPath(
+            path = path,
+            brush = Brush.sweepGradient(
+                colors = listOf(
+                    Color(0xFF4285F4),
+                    Color(0xFF34A853),
+                    Color(0xFFFBBC04),
+                    Color(0xFFEA4335),
+                    Color(0xFF4285F4)
+                ),
+                center = Offset(cx, cy)
+            )
+        )
+    }
+}
+
+/**
  * Spatial Glass 2.0 live canvas:
  * - At rest (`isLive == false`): serene deep obsidian dark theme (`#030306`).
  * - While JARVIS is answering (`isLive == true`): comes unmistakably ALIVE with fast,
