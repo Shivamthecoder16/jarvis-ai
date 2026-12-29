@@ -630,13 +630,18 @@ fun JarvisThinkingBubble(
         label = "thinking_border_sweep"
     )
     val shape = RoundedCornerShape(999.dp)
-    val dotColors = listOf(JarvisCrimson, JarvisMagenta, JarvisCyan)
+    val dotColors = listOf(
+        Color(0xFF4285F4), // Gemini Blue
+        Color(0xFFEA4335), // Google Red
+        Color(0xFFFBBC04), // Google Yellow
+        Color(0xFF34A853)  // Google Green
+    )
     val rimBrush = Brush.horizontalGradient(
         colors = listOf(
-            JarvisBlue.copy(alpha = 0.25f + 0.45f * sweep),
-            JarvisMagenta.copy(alpha = 0.72f),
-            Color.White.copy(alpha = 0.52f),
-            JarvisCyan.copy(alpha = 0.35f + 0.45f * (1f - sweep))
+            Color(0xFF4285F4).copy(alpha = 0.30f + 0.50f * sweep),
+            Color(0xFF4796E3).copy(alpha = 0.78f),
+            Color(0xFFA8C7FA).copy(alpha = 0.85f),
+            Color(0xFF4285F4).copy(alpha = 0.30f + 0.50f * (1f - sweep))
         )
     )
 
@@ -653,10 +658,10 @@ fun JarvisThinkingBubble(
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            for (i in 0..2) {
-                val wave = 0.5f + 0.5f * sin(phase - i * 1.15f)
-                val dotSize = (6.5f + wave * 3.5f).dp
-                val dotAlpha = 0.42f + wave * 0.58f
+            for (i in 0..3) {
+                val wave = 0.5f + 0.5f * sin(phase - i * 0.95f)
+                val dotSize = (5.5f + wave * 3.5f).dp
+                val dotAlpha = 0.45f + wave * 0.55f
                 Box(
                     modifier = Modifier
                         .size(dotSize)
