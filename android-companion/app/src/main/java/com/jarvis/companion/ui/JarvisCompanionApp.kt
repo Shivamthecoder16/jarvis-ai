@@ -92,11 +92,23 @@ import com.jarvis.companion.ui.screens.MemoriesScreen
 import com.jarvis.companion.ui.screens.PairDeviceScreen
 import com.jarvis.companion.ui.screens.ProjectsScreen
 import com.jarvis.companion.ui.screens.SettingsScreen
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import com.jarvis.companion.ui.components.GlassIconBadge
+import com.jarvis.companion.ui.components.GlassSectionLabel
 import com.jarvis.companion.ui.components.JarvisLuminousEmblem
 import com.jarvis.companion.ui.components.LiquidGlassBackground
+import com.jarvis.companion.ui.components.LiquidGlassCircleButton
 import com.jarvis.companion.ui.components.LiquidGlassSurface
+import com.jarvis.companion.ui.theme.JarvisAmber
+import com.jarvis.companion.ui.theme.JarvisBlue
 import com.jarvis.companion.ui.theme.JarvisCompanionTheme
+import com.jarvis.companion.ui.theme.JarvisCrimson
 import com.jarvis.companion.ui.theme.JarvisCyan
+import com.jarvis.companion.ui.theme.JarvisMagenta
+import com.jarvis.companion.ui.theme.JarvisRose
 import com.jarvis.companion.ui.theme.JarvisViolet
 import kotlinx.coroutines.launch
 
@@ -243,23 +255,24 @@ fun JarvisCompanionApp() {
 
     val sidebarContent: @Composable (closeIfPhone: () -> Unit) -> Unit = { closeIfPhone ->
         LiquidGlassSurface(
-            cornerRadius = 24.dp,
-            tintAlpha = 0.72f,
-            borderAlpha = 0.26f,
-            accentGlow = JarvisViolet,
+            cornerRadius = 30.dp,
+            tintAlpha = 0.88f,
+            borderAlpha = 0.30f,
+            accentGlow = JarvisMagenta,
             modifier = Modifier
                 .fillMaxHeight()
-                .width(284.dp)
-                .padding(horizontal = 8.dp, vertical = 10.dp)
+                .width(304.dp)
+                .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 6.dp)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // 1. Flagship Brand Header + Glowing New Chat Circle
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -267,63 +280,209 @@ fun JarvisCompanionApp() {
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        JarvisLuminousEmblem(size = 22.dp, reduceMotion = reduceMotion)
-                        Text(
-                            "JARVIS",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    TextButton(
-                        onClick = {
-                            activeConversationId = null
-                            chatMessages = emptyList()
-                            workspaceError = null
-                            subRoute = SubRoute.WORKSPACE
-                            appMode = AppMode.CHAT
-                            closeIfPhone()
+                        JarvisLuminousEmblem(size = 34.dp, reduceMotion = reduceMotion)
+                        Column {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    "JARVIS",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(
+                                            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                                listOf(JarvisCrimson, JarvisMagenta, JarvisBlue)
+                                            )
+                                        )
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        "AI",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                }
+                            }
+                            Text(
+                                "Personal Agent",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.50f)
+                            )
                         }
+                    }
+
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    listOf(JarvisCrimson, JarvisMagenta, JarvisBlue)
+                                )
+                            )
+                            .clickable {
+                                activeConversationId = null
+                                chatMessages = emptyList()
+                                workspaceError = null
+                                subRoute = SubRoute.WORKSPACE
+                                appMode = AppMode.CHAT
+                                closeIfPhone()
+                            }
                     ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("New Chat")
+                        Icon(
+                            Icons.Rounded.Add,
+                            contentDescription = "New Chat",
+                            tint = Color.White,
+                            modifier = Modifier.size(21.dp)
+                        )
                     }
                 }
 
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = {
-                        searchQuery = it
-                        refreshConversations(it)
-                    },
-                    placeholder = { Text("Search chats", style = MaterialTheme.typography.bodySmall) },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
+                // 2. Stadium Frosted Glass Search Pill
+                LiquidGlassSurface(
+                    cornerRadius = 999.dp,
+                    tintAlpha = 0.52f,
+                    borderAlpha = 0.20f,
+                    accentGlow = JarvisCyan,
                     modifier = Modifier.fillMaxWidth()
-                )
+                ) {
+                    TextField(
+                        value = searchQuery,
+                        onValueChange = {
+                            searchQuery = it
+                            refreshConversations(it)
+                        },
+                        placeholder = {
+                            Text(
+                                "Search chats...",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.48f)
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.62f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        singleLine = true,
+                        colors = TextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            cursorColor = JarvisCyan,
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
-                Text(
-                    text = "Chats",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 6.dp, top = 4.dp)
-                )
+                // 3. Modern 2x2 Quick-Access Glass Tile Grid
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SidebarQuickTile(
+                            icon = Icons.Rounded.FolderOpen,
+                            label = "Projects",
+                            badge = if (projects.isNotEmpty()) "${projects.size}" else null,
+                            tint = JarvisViolet,
+                            active = subRoute == SubRoute.PROJECTS,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            projects = localProjectStore.listProjects()
+                            subRoute = SubRoute.PROJECTS
+                            closeIfPhone()
+                        }
+                        SidebarQuickTile(
+                            icon = Icons.Rounded.Psychology,
+                            label = "Memories",
+                            badge = if (memories.isNotEmpty()) "${memories.size}" else null,
+                            tint = JarvisCyan,
+                            active = subRoute == SubRoute.MEMORIES,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            memories = localMemoryStore.listMemories()
+                            subRoute = SubRoute.MEMORIES
+                            closeIfPhone()
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SidebarQuickTile(
+                            icon = Icons.Rounded.Key,
+                            label = "API Keys",
+                            badge = null,
+                            tint = JarvisAmber,
+                            active = subRoute == SubRoute.API_KEYS,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            subRoute = SubRoute.API_KEYS
+                            closeIfPhone()
+                        }
+                        SidebarQuickTile(
+                            icon = Icons.Rounded.AutoAwesome,
+                            label = "Assistant",
+                            badge = null,
+                            tint = JarvisMagenta,
+                            active = subRoute == SubRoute.ACTIVATION,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            subRoute = SubRoute.ACTIVATION
+                            closeIfPhone()
+                        }
+                    }
+                }
+
+                // 4. Recent Chats Section
+                GlassSectionLabel(text = "Chats")
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     if (conversations.isEmpty()) {
                         item {
-                            Text(
-                                "No conversations yet. Start chatting!",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(8.dp)
-                            )
+                            LiquidGlassSurface(
+                                cornerRadius = 18.dp,
+                                tintAlpha = 0.34f,
+                                borderAlpha = 0.14f,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 18.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        "No chats yet",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color.White.copy(alpha = 0.78f)
+                                    )
+                                    Text(
+                                        "Tap + above to start a conversation",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.46f)
+                                    )
+                                }
+                            }
                         }
                     } else {
                         items(conversations, key = { it.id }) { conv ->
@@ -331,8 +490,11 @@ fun JarvisCompanionApp() {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (isActive) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        if (isActive) Color.White.copy(alpha = 0.11f)
+                                        else Color.Transparent
+                                    )
                                     .clickable {
                                         activeConversationId = conv.id
                                         if (conv.id.startsWith("local_")) {
@@ -343,20 +505,31 @@ fun JarvisCompanionApp() {
                                         appMode = AppMode.CHAT
                                         closeIfPhone()
                                     }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    Icons.Rounded.ChatBubbleOutline,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
+                                if (isActive) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(androidx.compose.foundation.shape.CircleShape)
+                                            .background(JarvisMagenta)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                } else {
+                                    Icon(
+                                        Icons.Rounded.ChatBubbleOutline,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp),
+                                        tint = Color.White.copy(alpha = 0.46f)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                }
                                 Text(
                                     text = conv.title,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isActive) Color.White else Color.White.copy(alpha = 0.80f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
@@ -366,13 +539,13 @@ fun JarvisCompanionApp() {
                                         renamingConv = conv
                                         renameText = conv.title
                                     },
-                                    modifier = Modifier.size(28.dp)
+                                    modifier = Modifier.size(26.dp)
                                 ) {
                                     Icon(
                                         Icons.Rounded.Edit,
                                         contentDescription = "Rename",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(14.dp)
+                                        tint = Color.White.copy(alpha = 0.50f),
+                                        modifier = Modifier.size(13.dp)
                                     )
                                 }
                                 IconButton(
@@ -398,13 +571,13 @@ fun JarvisCompanionApp() {
                                             }
                                         }
                                     },
-                                    modifier = Modifier.size(28.dp)
+                                    modifier = Modifier.size(26.dp)
                                 ) {
                                     Icon(
                                         Icons.Rounded.Delete,
                                         contentDescription = "Delete",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(14.dp)
+                                        tint = JarvisRose.copy(alpha = 0.65f),
+                                        modifier = Modifier.size(13.dp)
                                     )
                                 }
                             }
@@ -412,41 +585,80 @@ fun JarvisCompanionApp() {
                     }
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-
-                SidebarNavRow(Icons.Rounded.FolderOpen, "Projects", subRoute == SubRoute.PROJECTS) {
-                    projects = localProjectStore.listProjects()
-                    subRoute = SubRoute.PROJECTS
-                    closeIfPhone()
-                }
-                SidebarNavRow(Icons.Rounded.Psychology, "Memories", subRoute == SubRoute.MEMORIES) {
-                    memories = localMemoryStore.listMemories()
-                    subRoute = SubRoute.MEMORIES
-                    closeIfPhone()
-                }
-                SidebarNavRow(Icons.Rounded.Key, "API Keys", subRoute == SubRoute.API_KEYS) {
-                    subRoute = SubRoute.API_KEYS
-                    closeIfPhone()
-                }
-                SidebarNavRow(Icons.Rounded.Person, accountProfile?.displayName?.ifBlank { "Account" } ?: "Sign In", subRoute == SubRoute.ACCOUNT) {
-                    subRoute = SubRoute.ACCOUNT
-                    closeIfPhone()
-                }
-                SidebarNavRow(Icons.Rounded.AutoAwesome, "Assistant Setup", subRoute == SubRoute.ACTIVATION) {
-                    subRoute = SubRoute.ACTIVATION
-                    closeIfPhone()
-                }
-                SidebarNavRow(Icons.Rounded.Settings, "Settings", subRoute == SubRoute.SETTINGS) {
-                    subRoute = SubRoute.SETTINGS
-                    closeIfPhone()
-                }
-                SidebarNavRow(
-                    Icons.Rounded.AutoAwesome,
-                    if (darkTheme) "Light Mode" else "Dark Mode",
-                    false
+                // 5. Sleek Bottom Profile, Theme & Settings Dock
+                LiquidGlassSurface(
+                    cornerRadius = 20.dp,
+                    tintAlpha = 0.58f,
+                    borderAlpha = 0.24f,
+                    accentGlow = JarvisBlue,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    darkTheme = !darkTheme
-                    uiPrefs.setDarkTheme(darkTheme)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    subRoute = SubRoute.ACCOUNT
+                                    closeIfPhone()
+                                }
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            GlassIconBadge(
+                                icon = Icons.Rounded.Person,
+                                tint = JarvisCyan,
+                                size = 34.dp,
+                                iconSize = 18.dp
+                            )
+                            Column {
+                                Text(
+                                    text = accountProfile?.displayName?.ifBlank { "Account" } ?: "Sign In",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (accountProfile != null) "Connected" else "Profile & sync",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.50f),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        LiquidGlassCircleButton(
+                            icon = if (darkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                            contentDescription = if (darkTheme) "Switch to Light Mode" else "Switch to Dark Mode",
+                            onClick = {
+                                darkTheme = !darkTheme
+                                uiPrefs.setDarkTheme(darkTheme)
+                            },
+                            size = 36.dp,
+                            iconSize = 17.dp
+                        )
+                        LiquidGlassCircleButton(
+                            icon = Icons.Rounded.Settings,
+                            contentDescription = "Settings",
+                            onClick = {
+                                subRoute = SubRoute.SETTINGS
+                                closeIfPhone()
+                            },
+                            size = 36.dp,
+                            iconSize = 17.dp,
+                            accentTint = if (subRoute == SubRoute.SETTINGS) JarvisMagenta else null,
+                            activeGlow = subRoute == SubRoute.SETTINGS
+                        )
+                    }
                 }
             }
         }
@@ -1467,6 +1679,61 @@ private fun SidebarNavRow(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+@Composable
+private fun SidebarQuickTile(
+    icon: ImageVector,
+    label: String,
+    badge: String?,
+    tint: Color,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    LiquidGlassSurface(
+        cornerRadius = 18.dp,
+        tintAlpha = if (active) 0.72f else 0.44f,
+        borderAlpha = if (active) 0.42f else 0.18f,
+        accentGlow = tint,
+        modifier = modifier.clickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                GlassIconBadge(
+                    icon = icon,
+                    tint = tint,
+                    size = 30.dp,
+                    iconSize = 16.dp
+                )
+                if (!badge.isNullOrBlank()) {
+                    Text(
+                        text = badge,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = tint
+                    )
+                }
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (active) Color.White else Color.White.copy(alpha = 0.88f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
