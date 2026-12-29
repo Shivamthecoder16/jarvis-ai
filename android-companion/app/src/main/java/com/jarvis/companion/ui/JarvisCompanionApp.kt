@@ -333,6 +333,8 @@ fun JarvisCompanionApp() {
                             .clickable {
                                 activeConversationId = null
                                 chatMessages = emptyList()
+                                lastAttachedImageBase64 = null
+                                lastAttachedImageMime = null
                                 workspaceError = null
                                 subRoute = SubRoute.WORKSPACE
                                 appMode = AppMode.CHAT
@@ -787,6 +789,54 @@ fun JarvisCompanionApp() {
                                     }
 
                                     val geminiKey = keyStorage.readApiKeyForTest(AiProvider.GEMINI)
+                                    val lastMsgMode = chatMessages.dropLast(1).lastOrNull()?.mode
+                                    val hasRecentImage = lastAttachedImageBase64 != null && (
+                                        lastMsgMode == "vision" || isImageFollowUpQuestion(cleanText)
+                                    )
+                                    if (hasRecentImage) {
+                                        streamingStatus = "Inspecting image..."
+                                        val imgRes = api.analyzeImage(
+                                            activeServerUrl,
+                                            lastAttachedImageBase64!!,
+                                            lastAttachedImageMime ?: "image/png",
+                                            cleanText,
+                                            geminiKey
+                                        )
+                                        imgRes.onSuccess { msg ->
+                                            chatMessages = chatMessages + AgentChatEntry(role = "assistant", content = msg, mode = "vision")
+                                            if (autoSpeak && msg.isNotBlank()) ttsHelper.speak(msg)
+                                            if (convId.startsWith("local_")) {
+                                                localConvStore.saveMessages(convId, chatMessages, modelId)
+                                                refreshConversations()
+                                            }
+                                        }.onFailure { err ->
+                                            if (err !is kotlinx.coroutines.CancellationException) {
+                                                workspaceError = err.message ?: "Failed to analyze image."
+                                            }
+                                        }
+                                        return@launch
+                                    }
+
+                                    // Always include recent conversation turns so follow-up questions never lose context
+                                    val recentTurns = chatMessages
+                                        .dropLast(1)
+                                        .takeLast(8)
+                                        .joinToString("\n") { entry ->
+                                            val roleLabel = if (entry.role == "user") "User" else "Assistant"
+                                            "$roleLabel: ${entry.content.take(800)}"
+                                        }
+                                    val baseMemory = localMemoryStore.buildContextSnippet()
+                                    val mergedContext = buildString {
+                                        if (baseMemory.isNotBlank()) {
+                                            append(baseMemory)
+                                            append("\n\n")
+                                        }
+                                        if (recentTurns.isNotBlank()) {
+                                            append("Recent conversation context:\n")
+                                            append(recentTurns)
+                                        }
+                                    }.trim()
+
                                     var resolvedMode = providerId ?: "demo"
                                     val localExecNotes = mutableListOf<String>()
                                     api.streamChat(
@@ -795,7 +845,7 @@ fun JarvisCompanionApp() {
                                         geminiApiKey = geminiKey,
                                         provider = providerId,
                                         model = modelId,
-                                        memoryContext = localMemoryStore.buildContextSnippet(),
+                                        memoryContext = mergedContext,
                                         onStatus = { st -> streamingStatus = st },
                                         onDelta = { delta -> streamingText += delta },
                                         onModeResolved = { m -> resolvedMode = m },
@@ -1802,4 +1852,17 @@ private fun extractImageEditPrompt(text: String): String? {
         Regex("^(?:make|turn)\\s+(?:this|it)(?:\\s+(?:image|photo|picture))?\\s+.+$", RegexOption.IGNORE_CASE)
     )
     return if (patterns.any { it.matches(clean) }) clean else null
+}
+
+private fun isImageFollowUpQuestion(text: String): Boolean {
+    val lower = text.trim().lowercase()
+    if (lower.isEmpty()) return false
+    val markers = listOf(
+        "image", "photo", "picture", "pic", "screenshot",
+        "in it", "in this", "in that", "on it", "above",
+        "what is this", "who is this", "which ", "where is this",
+        "read the", "text in", "color of", "brand", "model",
+        "how many", "describe", "identify", "tell me about it"
+    )
+    return markers.any { lower.contains(it) }
 }
