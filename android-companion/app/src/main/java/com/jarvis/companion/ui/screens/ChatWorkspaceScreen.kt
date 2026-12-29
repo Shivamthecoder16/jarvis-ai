@@ -89,7 +89,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Brush as BrushIcon
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Language
@@ -763,7 +763,7 @@ fun ChatWorkspaceScreen(
                 ) {
                     LiquidGlassQuickPill(
                         label = "Painter",
-                        icon = BrushIcon,
+                        icon = Icons.Rounded.Palette,
                         onClick = { input = "Create an image of " }
                     )
                     LiquidGlassQuickPill(
