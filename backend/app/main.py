@@ -130,7 +130,11 @@ def create_app(app_settings: Settings | None = None, db_path: str | None = None)
     @app.get("/admin")
     def admin_panel() -> FileResponse:
         admin_html = Path(__file__).resolve().parent / "static" / "admin.html"
-        return FileResponse(admin_html, media_type="text/html")
+        return FileResponse(
+            admin_html,
+            media_type="text/html",
+            headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"},
+        )
 
     @app.get("/api/quota")
     def get_daily_quota(request: Request) -> dict[str, Any]:
@@ -953,7 +957,10 @@ def create_app(app_settings: Settings | None = None, db_path: str | None = None)
             target = web_root / full_path
             if full_path and target.is_file():
                 return FileResponse(str(target))
-            return FileResponse(str(web_root / "index.html"))
+            return FileResponse(
+                str(web_root / "index.html"),
+                headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"},
+            )
 
     return app
 
