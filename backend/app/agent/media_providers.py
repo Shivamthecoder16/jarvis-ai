@@ -106,19 +106,27 @@ class MediaGenerationService:
         timeout: float = 45.0,
         input_image_base64: str = "",
         input_image_mime: str = "image/png",
-    ) -> dict[str, Any] | None:
+    ) -> tuple[dict[str, Any] | None, str | None]:
         """Call Cloudflare Workers AI FLUX.2 [klein] 4B (free tier, no credit card).
         Supports optional image-to-image editing via input_image_0.
-        Returns None on missing credentials or quota/availability errors so caller can fall back.
+        Returns (result_dict, None) on success, or (None, error_reason) on missing credentials or errors.
         """
         import base64
         import json
+        import logging
+        import urllib.error
         import urllib.request
 
+        logger = logging.getLogger(__name__)
         account_id = (os.getenv("CLOUDFLARE_ACCOUNT_ID") or "").strip()
         api_token = (os.getenv("CLOUDFLARE_API_TOKEN") or "").strip()
         if not account_id or not api_token:
-            return None
+            missing = []
+            if not account_id:
+                missing.append("CLOUDFLARE_ACCOUNT_ID")
+            if not api_token:
+                missing.append("CLOUDFLARE_API_TOKEN")
+            return None, f"not configured (missing {', '.join(missing)})"
 
         dims = {
             "1:1": (1024, 1024),
@@ -168,41 +176,68 @@ class MediaGenerationService:
                 raw = resp.read()
 
             if resp_ctype.startswith("image/") and len(raw) >= 1024:
-                return {
-                    "ok": True,
-                    "status": "completed",
-                    "is_simulated": False,
-                    "provider": "cloudflare",
-                    "model": "flux-2-klein-4b",
-                    "prompt": clean_prompt[:300],
-                    "aspect_ratio": ratio,
-                    "mime_type": resp_ctype,
-                    "image_base64": base64.b64encode(raw).decode("ascii"),
-                    "caption": "",
-                    "message": f"Generated image for: {clean_prompt[:120]}",
-                }
+                return (
+                    {
+                        "ok": True,
+                        "status": "completed",
+                        "is_simulated": False,
+                        "provider": "cloudflare",
+                        "model": "flux-2-klein-4b",
+                        "prompt": clean_prompt[:300],
+                        "aspect_ratio": ratio,
+                        "mime_type": resp_ctype,
+                        "image_base64": base64.b64encode(raw).decode("ascii"),
+                        "caption": "",
+                        "message": f"Generated image for: {clean_prompt[:120]}",
+                    },
+                    None,
+                )
 
             # Some Workers AI models wrap base64 image inside JSON: {"result": {"image": "..."}}
             parsed = json.loads(raw.decode("utf-8", errors="replace"))
             img_b64 = ((parsed.get("result") or {}).get("image") or "") if isinstance(parsed, dict) else ""
             if img_b64:
                 mime = "image/png" if img_b64.startswith("iVBOR") else "image/jpeg"
-                return {
-                    "ok": True,
-                    "status": "completed",
-                    "is_simulated": False,
-                    "provider": "cloudflare",
-                    "model": "flux-2-klein-4b",
-                    "prompt": clean_prompt[:300],
-                    "aspect_ratio": ratio,
-                    "mime_type": mime,
-                    "image_base64": img_b64,
-                    "caption": "",
-                    "message": f"Generated image for: {clean_prompt[:120]}",
-                }
-            return None
-        except Exception:
-            return None
+                return (
+                    {
+                        "ok": True,
+                        "status": "completed",
+                        "is_simulated": False,
+                        "provider": "cloudflare",
+                        "model": "flux-2-klein-4b",
+                        "prompt": clean_prompt[:300],
+                        "aspect_ratio": ratio,
+                        "mime_type": mime,
+                        "image_base64": img_b64,
+                        "caption": "",
+                        "message": f"Generated image for: {clean_prompt[:120]}",
+                    },
+                    None,
+                )
+            errs = parsed.get("errors") if isinstance(parsed, dict) else None
+            err_msg = str(errs[0].get("message", errs[0]))[:180] if isinstance(errs, list) and errs and isinstance(errs[0], dict) else f"unexpected content-type '{resp_ctype}'"
+            reason = f"Cloudflare returned no image ({err_msg})"
+            logger.warning("Cloudflare image gen failed: %s", reason)
+            return None, reason
+        except urllib.error.HTTPError as exc:
+            detail = ""
+            try:
+                raw_err = exc.read().decode("utf-8", errors="replace")
+                parsed_err = json.loads(raw_err)
+                errs = parsed_err.get("errors") if isinstance(parsed_err, dict) else None
+                if isinstance(errs, list) and errs and isinstance(errs[0], dict):
+                    detail = str(errs[0].get("message", "")).strip()[:180]
+                elif isinstance(parsed_err, dict) and parsed_err.get("message"):
+                    detail = str(parsed_err.get("message")).strip()[:180]
+            except Exception:
+                pass
+            reason = f"HTTP {exc.code}: {detail}" if detail else f"HTTP {exc.code}"
+            logger.warning("Cloudflare image gen HTTP error: %s", reason)
+            return None, reason
+        except Exception as exc:
+            reason = f"{type(exc).__name__}: {str(exc)[:160]}"
+            logger.warning("Cloudflare image gen error: %s", reason)
+            return None, reason
 
     def _generate_with_pollinations(
         self,
@@ -306,7 +341,7 @@ class MediaGenerationService:
         ratio = aspect_ratio if aspect_ratio in ALLOWED_ASPECT_RATIOS else "1:1"
 
         # 1. Best 100% free option: Cloudflare Workers AI (FLUX.2 [klein] 4B — supports editing!)
-        cf_result = self._generate_with_cloudflare(
+        cf_result, cf_error = self._generate_with_cloudflare(
             clean_prompt,
             ratio,
             timeout=timeout,
@@ -374,7 +409,14 @@ class MediaGenerationService:
                 pass
 
         # 3. Always-free fallback: Pollinations.ai (no API key required)
-        return self._generate_with_pollinations(clean_prompt, ratio, timeout=timeout)
+        poll_result = self._generate_with_pollinations(clean_prompt, ratio, timeout=timeout)
+        if not poll_result.get("ok") and cf_error:
+            poll_result["message"] = (
+                f"Cloudflare Workers AI: {cf_error}. "
+                f"Fallback ({poll_result.get('provider', 'pollinations')}): {poll_result.get('message', '')}"
+            )
+            poll_result["cloudflare_error"] = cf_error
+        return poll_result
 
     def create_video_job(
         self,
