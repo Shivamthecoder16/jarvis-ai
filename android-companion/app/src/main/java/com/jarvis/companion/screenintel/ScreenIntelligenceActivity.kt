@@ -110,6 +110,7 @@ import com.jarvis.companion.data.SecureStorage
 import com.jarvis.companion.ui.components.LiquidGlassSurface
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import com.jarvis.companion.ui.theme.GeminiBlue
