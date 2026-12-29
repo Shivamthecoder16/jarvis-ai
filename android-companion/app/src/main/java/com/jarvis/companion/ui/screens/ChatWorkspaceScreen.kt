@@ -87,13 +87,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Brush as BrushIcon
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.ui.unit.sp
 import com.jarvis.companion.data.AppMode
 import com.jarvis.companion.data.ModelCatalogItem
 import com.jarvis.companion.ui.components.JarvisLuminousEmblem
+import com.jarvis.companion.ui.components.LiquidGlassAuroraCard
 import com.jarvis.companion.ui.components.LiquidGlassChip
+import com.jarvis.companion.ui.components.LiquidGlassCircleButton
+import com.jarvis.companion.ui.components.LiquidGlassQuickPill
 import com.jarvis.companion.ui.components.LiquidGlassSurface
 import com.jarvis.companion.ui.components.MarkdownMessage
 import com.jarvis.companion.ui.theme.JarvisBlue
+import com.jarvis.companion.ui.theme.JarvisCrimson
 import com.jarvis.companion.ui.theme.JarvisCyan
 import com.jarvis.companion.ui.theme.JarvisEmerald
 import com.jarvis.companion.ui.theme.JarvisMagenta
@@ -146,6 +158,7 @@ fun ChatWorkspaceScreen(
 ) {
     var input by remember { mutableStateOf("") }
     var showModelSheet by remember { mutableStateOf(false) }
+    var showAttachSheet by remember { mutableStateOf(false) }
     var voiceLoopActive by remember { mutableStateOf(false) }
     var wasStreaming by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -262,125 +275,71 @@ fun ChatWorkspaceScreen(
                 .navigationBarsPadding()
                 .imePadding()
         ) {
-            // Floating Liquid Glass Top Bar
+            // Exact Liquid Glass Top Bar: Menu circle | ⚡ Model pill | Mode/Chat circle
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    LiquidGlassSurface(
-                        cornerRadius = 14.dp,
-                        tintAlpha = 0.45f,
-                        borderAlpha = 0.22f,
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        IconButton(onClick = onToggleSidebar, modifier = Modifier.fillMaxSize()) {
-                            Icon(
-                                Icons.Rounded.Menu,
-                                contentDescription = "Open menu",
-                                tint = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
+                LiquidGlassCircleButton(
+                    icon = Icons.Rounded.Menu,
+                    contentDescription = "Open menu",
+                    onClick = onToggleSidebar,
+                    size = 44.dp,
+                    iconSize = 20.dp
+                )
 
-                    LiquidGlassSurface(
-                        cornerRadius = 999.dp,
-                        tintAlpha = 0.45f,
-                        borderAlpha = 0.24f,
-                        accentGlow = JarvisCyan,
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .clickable { showModelSheet = true }
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        Brush.linearGradient(listOf(JarvisCyan, JarvisViolet))
-                                    )
-                            )
-                            Spacer(modifier = Modifier.size(8.dp))
-                            Text(
-                                text = selectedModel?.displayName ?: "JARVIS",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            Icon(
-                                Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = "Choose model",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.size(8.dp))
-
-                // Glass Mode Switch: Chat | Agent
                 LiquidGlassSurface(
                     cornerRadius = 999.dp,
-                    tintAlpha = 0.50f,
-                    borderAlpha = 0.24f,
-                    accentGlow = if (mode == AppMode.AGENT) JarvisMagenta else JarvisCyan
+                    tintAlpha = 0.62f,
+                    borderAlpha = 0.30f,
+                    accentGlow = Color.White,
+                    modifier = Modifier
+                        .padding(horizontal = 10.dp)
+                        .clickable { showModelSheet = true }
                 ) {
-                    Row(modifier = Modifier.padding(3.dp)) {
-                        val chatActive = mode == AppMode.CHAT
-                        val activeBrush = Brush.linearGradient(
-                            if (mode == AppMode.CHAT) listOf(JarvisViolet.copy(alpha = 0.72f), JarvisBlue.copy(alpha = 0.65f))
-                            else listOf(JarvisPurple.copy(alpha = 0.78f), JarvisMagenta.copy(alpha = 0.72f))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Bolt,
+                            contentDescription = null,
+                            tint = Color(0xFFFDE047),
+                            modifier = Modifier.size(16.dp)
                         )
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .then(
-                                    if (chatActive) Modifier.background(activeBrush) else Modifier
-                                )
-                                .clickable { onModeChange(AppMode.CHAT) }
-                                .padding(horizontal = 13.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                "Chat",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (chatActive) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .then(
-                                    if (!chatActive) Modifier.background(activeBrush) else Modifier
-                                )
-                                .clickable { onModeChange(AppMode.AGENT) }
-                                .padding(horizontal = 13.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                "Agent",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (!chatActive) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = selectedModel?.displayName ?: "JARVIS AI",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 170.dp)
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = "Choose model",
+                            tint = Color.White.copy(alpha = 0.72f),
+                            modifier = Modifier.size(15.dp)
+                        )
                     }
                 }
+
+                LiquidGlassCircleButton(
+                    icon = if (mode == AppMode.AGENT) Icons.Rounded.AutoAwesome else Icons.Rounded.ChatBubbleOutline,
+                    contentDescription = if (mode == AppMode.AGENT) "Switch to Chat mode" else "Switch to Agent mode",
+                    onClick = {
+                        onModeChange(if (mode == AppMode.CHAT) AppMode.AGENT else AppMode.CHAT)
+                    },
+                    size = 44.dp,
+                    iconSize = 19.dp,
+                    accentTint = if (mode == AppMode.AGENT) JarvisMagenta else null,
+                    activeGlow = mode == AppMode.AGENT
+                )
             }
 
             if (screenUseArmed) {
@@ -441,74 +400,50 @@ fun ChatWorkspaceScreen(
             if (mode == AppMode.CHAT) {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     if (messages.isEmpty() && streamingText.isEmpty()) {
-                        // Reference-inspired Liquid Glass Home Screen (scroll-safe on landscape & keyboard)
+                        // Exact reference Liquid Glass Home Screen
                         Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalAlignment = Alignment.Start,
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
                             modifier = Modifier
-                                .widthIn(max = 640.dp)
+                                .fillMaxWidth()
+                                .widthIn(max = 600.dp)
                                 .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 24.dp, vertical = 16.dp)
+                                .padding(horizontal = 22.dp, vertical = 20.dp)
                         ) {
-                            JarvisLuminousEmblem(size = 96.dp, reduceMotion = reduceMotion)
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = timeGreeting(userName),
-                                style = MaterialTheme.typography.bodyMedium,
+                                text = "How can I help\nyou?",
+                                style = MaterialTheme.typography.displaySmall.copy(
+                                    fontSize = 38.sp,
+                                    lineHeight = 44.sp,
+                                    letterSpacing = (-0.6).sp
+                                ),
                                 fontWeight = FontWeight.Normal,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
+                                color = Color.White,
+                                textAlign = TextAlign.Start
                             )
-                            Text(
-                                text = "How can I help\nyou today?",
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                textAlign = TextAlign.Center
+                            Spacer(modifier = Modifier.height(6.dp))
+                            LiquidGlassAuroraCard(
+                                title = "Creative images",
+                                subtitle = "Personalized Art Creation",
+                                icon = Icons.Rounded.Image,
+                                auroraStart = JarvisCrimson,
+                                auroraEnd = JarvisMagenta,
+                                onClick = { input = "Create an image of " }
+                            )
+                            LiquidGlassAuroraCard(
+                                title = "Online search",
+                                subtitle = "AI-powered web search",
+                                icon = Icons.Rounded.Language,
+                                auroraStart = JarvisPurple,
+                                auroraEnd = JarvisCyan,
+                                onClick = {
+                                    if (!isStreaming) {
+                                        input = "Search the web for "
+                                    }
+                                }
                             )
                             Spacer(modifier = Modifier.height(10.dp))
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                LiquidGlassChip(
-                                    label = "Research something",
-                                    icon = Icons.Rounded.Public,
-                                    accent = JarvisCyan,
-                                    onClick = { if (!isStreaming) onSendChat("Research the latest breakthroughs in renewable energy") }
-                                )
-                                LiquidGlassChip(
-                                    label = "Write code",
-                                    icon = Icons.Rounded.Code,
-                                    accent = JarvisBlue,
-                                    onClick = { if (!isStreaming) onSendChat("Write a clean Python function to sort a list of dictionaries by key") }
-                                )
-                                LiquidGlassChip(
-                                    label = "Analyze a file",
-                                    icon = Icons.Rounded.Description,
-                                    accent = JarvisViolet,
-                                    onClick = { filePicker.launch(arrayOf("text/*", "application/json")) }
-                                )
-                                LiquidGlassChip(
-                                    label = "Create an image",
-                                    icon = Icons.Rounded.Image,
-                                    accent = JarvisMagenta,
-                                    onClick = { input = "Create an image of " }
-                                )
-                                LiquidGlassChip(
-                                    label = "Control my device",
-                                    icon = Icons.Rounded.Devices,
-                                    accent = JarvisCyan,
-                                    onClick = { if (!isStreaming) onSendChat("Open Settings") }
-                                )
-                                LiquidGlassChip(
-                                    label = "Start Agent Mode",
-                                    icon = Icons.Rounded.AutoAwesome,
-                                    accent = JarvisPurple,
-                                    onClick = { onModeChange(AppMode.AGENT) }
-                                )
-                            }
                         }
                     } else {
                         LazyColumn(
@@ -817,18 +752,45 @@ fun ChatWorkspaceScreen(
                 }
             }
 
-            // Floating Liquid Glass Input Composer
+            // Quick-Action Glass Pills above Composer (exact reference layout)
+            if (mode == AppMode.CHAT && messages.isEmpty() && streamingText.isEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LiquidGlassQuickPill(
+                        label = "Painter",
+                        icon = BrushIcon,
+                        onClick = { input = "Create an image of " }
+                    )
+                    LiquidGlassQuickPill(
+                        label = "Write",
+                        icon = Icons.Rounded.Edit,
+                        onClick = { input = "Write " }
+                    )
+                    LiquidGlassQuickPill(
+                        label = "Reply",
+                        icon = Icons.Rounded.ChatBubbleOutline,
+                        onClick = { input = "Draft a polite reply to " }
+                    )
+                }
+            }
+
+            // Floating Stadium Liquid Glass Input Composer (+ | Ask me anything... | Mic / Send)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 contentAlignment = Alignment.Center
             ) {
                 LiquidGlassSurface(
-                    cornerRadius = 28.dp,
-                    tintAlpha = 0.56f,
-                    borderAlpha = 0.34f,
-                    accentGlow = if (mode == AppMode.AGENT) JarvisViolet else JarvisBlue,
+                    cornerRadius = 999.dp,
+                    tintAlpha = 0.58f,
+                    borderAlpha = 0.36f,
+                    accentGlow = if (mode == AppMode.AGENT) JarvisMagenta else JarvisCyan,
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 780.dp)
@@ -837,28 +799,38 @@ fun ChatWorkspaceScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                            .padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = { filePicker.launch(arrayOf("text/*", "application/json", "application/pdf")) }) {
-                            Icon(Icons.Rounded.AttachFile, contentDescription = "Attach file or PDF", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        IconButton(onClick = { imagePicker.launch("image/*") }) {
-                            Icon(Icons.Rounded.Image, contentDescription = "Upload image", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        IconButton(
+                            onClick = { showAttachSheet = true },
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.Add,
+                                contentDescription = "Attachments and voice options",
+                                tint = Color.White.copy(alpha = 0.88f),
+                                modifier = Modifier.size(24.dp)
+                            )
                         }
                         TextField(
                             value = input,
                             onValueChange = { input = it },
                             placeholder = {
-                                Text(if (mode == AppMode.CHAT) "Ask JARVIS anything..." else "Tell JARVIS what to do...")
+                                Text(
+                                    if (voiceLoopActive) "Hands-free listening..."
+                                    else if (mode == AppMode.CHAT) "Ask me anything..."
+                                    else "Tell JARVIS what to do...",
+                                    color = Color.White.copy(alpha = 0.64f)
+                                )
                             },
                             maxLines = 4,
                             colors = TextFieldDefaults.colors(
-                                focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
                                 cursorColor = JarvisCyan,
-                                focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                focusedPlaceholderColor = Color.White.copy(alpha = 0.64f),
+                                unfocusedPlaceholderColor = Color.White.copy(alpha = 0.64f),
                                 focusedContainerColor = Color.Transparent,
                                 unfocusedContainerColor = Color.Transparent,
                                 focusedIndicatorColor = Color.Transparent,
@@ -866,55 +838,26 @@ fun ChatWorkspaceScreen(
                             ),
                             modifier = Modifier.weight(1f)
                         )
-                        IconButton(
-                            onClick = {
-                                voiceLoopActive = !voiceLoopActive
-                                if (voiceLoopActive) {
-                                    launchVoiceInput()
-                                }
-                            }
-                        ) {
-                            Icon(
-                                Icons.Rounded.RecordVoiceOver,
-                                contentDescription = if (voiceLoopActive) "Stop hands-free voice mode" else "Start hands-free voice mode",
-                                tint = if (voiceLoopActive) JarvisCyan else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                voiceLoopActive = false
-                                launchVoiceInput()
-                            }
-                        ) {
-                            Icon(Icons.Rounded.Mic, contentDescription = "Voice input", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
                         if (isStreaming) {
-                            IconButton(
+                            LiquidGlassCircleButton(
+                                icon = Icons.Rounded.Stop,
+                                contentDescription = "Stop generating",
                                 onClick = onStopStreaming,
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(CircleShape)
-                                    .background(JarvisRose)
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Stop,
-                                    contentDescription = "Stop generating",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        } else {
-                            val canSend = input.isNotBlank()
+                                size = 42.dp,
+                                iconSize = 20.dp,
+                                accentTint = JarvisCrimson,
+                                activeGlow = true
+                            )
+                        } else if (input.isNotBlank()) {
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .size(42.dp)
                                     .clip(CircleShape)
                                     .background(
-                                        if (canSend) Brush.linearGradient(listOf(JarvisBlue, JarvisViolet, JarvisCyan))
-                                        else Brush.linearGradient(listOf(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.surfaceVariant))
+                                        Brush.linearGradient(listOf(JarvisCrimson, JarvisMagenta, JarvisBlue))
                                     )
-                                    .clickable(enabled = canSend) {
+                                    .clickable {
                                         val trimmed = input.trim()
                                         if (trimmed.isNotEmpty()) {
                                             input = ""
@@ -925,13 +868,130 @@ fun ChatWorkspaceScreen(
                                 Icon(
                                     Icons.Rounded.ArrowUpward,
                                     contentDescription = "Send",
-                                    tint = if (canSend) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = Color.White,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
+                        } else {
+                            LiquidGlassCircleButton(
+                                icon = if (voiceLoopActive) Icons.Rounded.RecordVoiceOver else Icons.Rounded.Mic,
+                                contentDescription = "Voice input",
+                                onClick = {
+                                    voiceLoopActive = false
+                                    launchVoiceInput()
+                                },
+                                size = 42.dp,
+                                iconSize = 20.dp,
+                                accentTint = if (voiceLoopActive) JarvisCyan else null,
+                                activeGlow = voiceLoopActive
+                            )
                         }
                     }
                 }
+            }
+        }
+    }
+
+    if (showAttachSheet) {
+        val attachSheetState = rememberModalBottomSheetState()
+        ModalBottomSheet(
+            onDismissRequest = { showAttachSheet = false },
+            sheetState = attachSheetState,
+            containerColor = Color(0xEE0A0B14),
+            contentColor = Color.White
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    "Add to JARVIS",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White
+                )
+                LiquidGlassSurface(
+                    cornerRadius = 16.dp,
+                    tintAlpha = 0.6f,
+                    borderAlpha = 0.25f,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            showAttachSheet = false
+                            filePicker.launch(arrayOf("text/*", "application/json", "application/pdf"))
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.AttachFile, contentDescription = null, tint = JarvisCyan)
+                        Column {
+                            Text("Attach File or PDF", color = Color.White, fontWeight = FontWeight.Medium)
+                            Text("Summarize documents or ask questions", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.65f))
+                        }
+                    }
+                }
+                LiquidGlassSurface(
+                    cornerRadius = 16.dp,
+                    tintAlpha = 0.6f,
+                    borderAlpha = 0.25f,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            showAttachSheet = false
+                            imagePicker.launch("image/*")
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.Image, contentDescription = null, tint = JarvisMagenta)
+                        Column {
+                            Text("Upload Image", color = Color.White, fontWeight = FontWeight.Medium)
+                            Text("Analyze or ask JARVIS to edit it", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.65f))
+                        }
+                    }
+                }
+                LiquidGlassSurface(
+                    cornerRadius = 16.dp,
+                    tintAlpha = 0.6f,
+                    borderAlpha = 0.25f,
+                    accentGlow = if (voiceLoopActive) JarvisCyan else null,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            showAttachSheet = false
+                            voiceLoopActive = !voiceLoopActive
+                            if (voiceLoopActive) launchVoiceInput()
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.RecordVoiceOver,
+                            contentDescription = null,
+                            tint = if (voiceLoopActive) JarvisCyan else Color.White
+                        )
+                        Column {
+                            Text(
+                                if (voiceLoopActive) "Stop Hands-Free Voice" else "Hands-Free Voice Mode",
+                                color = Color.White,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text("Continuous speak & reply conversation", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.65f))
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }

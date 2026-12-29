@@ -10,20 +10,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 
-// Futuristic Obsidian-Cobalt Glass Palette (pure black top, cobalt blue, royal indigo & aqua glow)
-val JarvisVoid = Color(0xFF03040A)          // Deep obsidian near-black canvas
-val JarvisSurface = Color(0xCC0A1022)       // Translucent midnight-navy glass
-val JarvisSurfaceVariant = Color(0xB8111B36)
-val JarvisCyan = Color(0xFF38BDF8)          // Crisp luminous sky-aqua highlight
-val JarvisBlue = Color(0xFF2563EB)          // Electric cobalt blue glow
-val JarvisViolet = Color(0xFF6366F1)        // Royal indigo-violet
-val JarvisPurple = Color(0xFF7C3AED)        // Deep neon indigo-purple
-val JarvisMagenta = Color(0xFF818CF8)       // Soft periwinkle highlight (replaces harsh pink)
+// Ultra-Premium Obsidian Liquid Glass Palette (dark at rest, live crimson-magenta-cobalt aurora while answering)
+val JarvisVoid = Color(0xFF030306)          // Pure obsidian near-black canvas at rest
+val JarvisSurface = Color(0xB80A0B14)       // Deep translucent frosted liquid glass
+val JarvisSurfaceVariant = Color(0xAD121322)
+val JarvisCyan = Color(0xFF60A5FA)          // Crisp luminous ice-blue highlight
+val JarvisBlue = Color(0xFF1D4ED8)          // Electric cobalt blue aurora
+val JarvisViolet = Color(0xFF7C3AED)        // Royal neon violet aurora
+val JarvisPurple = Color(0xFF9333EA)        // Deep orchid-purple glow
+val JarvisMagenta = Color(0xFFE11D9E)       // Hot magenta aurora wash (live mode + creative images card)
+val JarvisCrimson = Color(0xFFFF1E3C)       // Luminous crimson-red aurora edge (live mode)
 val JarvisEmerald = Color(0xFF34D399)
 val JarvisAmber = Color(0xFFFBBF24)
-val JarvisRose = Color(0xFFF87171)
-val JarvisTextPrimary = Color(0xFFF8FAFF)
-val JarvisTextSecondary = Color(0xFF9BA8C7)
+val JarvisRose = Color(0xFFFF4D6D)
+val JarvisTextPrimary = Color(0xFFF9FAFB)
+val JarvisTextSecondary = Color(0xFFA1A7BE)
 
 private val JarvisDarkColorScheme = darkColorScheme(
     primary = Color(0xFFEEF2FF),

@@ -453,7 +453,7 @@ fun JarvisCompanionApp() {
     }
 
     JarvisCompanionTheme(darkTheme = darkTheme) {
-        LiquidGlassBackground(darkTheme = darkTheme, reduceMotion = reduceMotion) {
+        LiquidGlassBackground(darkTheme = darkTheme, reduceMotion = reduceMotion, isLive = isStreaming) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isTablet = maxWidth >= 840.dp
 

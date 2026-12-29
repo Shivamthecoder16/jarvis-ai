@@ -70,15 +70,29 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+import com.jarvis.companion.ui.theme.JarvisCrimson
+import com.jarvis.companion.ui.theme.JarvisMagenta
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
+
 /**
- * Futuristic obsidian-black canvas with a luminous bottom-anchored
- * cobalt -> royal indigo -> aqua aurora glow rising gracefully from below.
- * Pauses automatically when backgrounded or `reduceMotion` is enabled.
+ * Top-level Liquid Glass canvas:
+ * - At rest (`isLive == false`): serene deep obsidian dark theme with whisper-subtle glass depth.
+ * - While JARVIS is answering (`isLive == true`): blooms smoothly into a live, breathing
+ *   crimson -> hot magenta -> electric violet -> cobalt blue aurora sweep matching the design,
+ *   then gracefully fades back to pure dark theme once the answer finishes.
  */
 @Composable
 fun LiquidGlassBackground(
     darkTheme: Boolean,
     reduceMotion: Boolean = false,
+    isLive: Boolean = false,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -98,14 +112,14 @@ fun LiquidGlassBackground(
 
     val animate = !reduceMotion && isResumed
     val phase = if (!animate) {
-        0.35f
+        0.4f
     } else {
-        val infinite = rememberInfiniteTransition(label = "cobalt_aurora")
+        val infinite = rememberInfiniteTransition(label = "live_liquid_aurora")
         val p by infinite.animateFloat(
             initialValue = 0f,
             targetValue = (2.0 * PI).toFloat(),
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 22000, easing = LinearEasing),
+                animation = tween(durationMillis = if (isLive) 7500 else 22000, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
             label = "aurora_phase"
@@ -113,8 +127,17 @@ fun LiquidGlassBackground(
         p
     }
 
-    val baseBg = if (darkTheme) Color(0xFF03040A) else Color(0xFFF1F5FB)
-    val glowAlpha = if (darkTheme) 1.0f else 0.36f
+    val liveIntensity by animateFloatAsState(
+        targetValue = if (isLive) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = if (isLive) 650 else 1500,
+            easing = FastOutSlowInEasing
+        ),
+        label = "live_aurora_intensity"
+    )
+
+    val baseBg = if (darkTheme) Color(0xFF030306) else Color(0xFFF1F5FB)
+    val themeFactor = if (darkTheme) 1.0f else 0.34f
 
     Box(modifier = modifier.fillMaxSize().background(baseBg)) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -122,81 +145,115 @@ fun LiquidGlassBackground(
             val h = size.height
             val s1 = sin(phase)
             val c1 = cos(phase)
-            val pulse = 0.90f + 0.10f * sin(phase)
+            val pulse = 0.90f + 0.10f * sin(phase * 1.4f)
 
-            // 1. Subtle atmospheric indigo sheen rising from bottom half (pure obsidian top)
-            drawRect(
-                brush = Brush.verticalGradient(
+            // Subtle resting obsidian depth so liquid glass borders still catch light when idle
+            val idleAlpha = 0.12f * (1f - liveIntensity * 0.5f) * themeFactor
+            drawCircle(
+                brush = Brush.radialGradient(
                     colors = listOf(
-                        Color.Transparent,
-                        Color.Transparent,
-                        Color(0xFF0B1438).copy(alpha = 0.50f * glowAlpha),
-                        Color(0xFF1D2C7A).copy(alpha = 0.65f * glowAlpha * pulse),
-                        Color(0xFF2563EB).copy(alpha = 0.55f * glowAlpha)
+                        JarvisBlue.copy(alpha = idleAlpha),
+                        Color.Transparent
                     ),
-                    startY = 0f,
-                    endY = h
+                    center = Offset(w * 0.85f, h * 0.35f),
+                    radius = maxOf(w, h) * 0.55f
+                ),
+                radius = maxOf(w, h) * 0.55f,
+                center = Offset(w * 0.85f, h * 0.35f)
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        JarvisViolet.copy(alpha = idleAlpha * 0.9f),
+                        Color.Transparent
+                    ),
+                    center = Offset(w * 0.25f, h * 0.92f),
+                    radius = maxOf(w, h) * 0.45f
+                ),
+                radius = maxOf(w, h) * 0.45f,
+                center = Offset(w * 0.25f, h * 0.92f)
+            )
+
+            // Live Answer Aurora (fades in smoothly when JARVIS responds, returns to dark when done)
+            if (liveIntensity > 0.01f) {
+                val a = liveIntensity * themeFactor
+
+                // 1. Deep diagonal electric cobalt base sweep along lower half
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color(0xFF0A0F4A).copy(alpha = 0.48f * a),
+                            Color(0xFF1D2BF5).copy(alpha = 0.72f * a * pulse),
+                            Color(0xFF0B1163).copy(alpha = 0.82f * a)
+                        ),
+                        startY = h * 0.18f,
+                        endY = h
+                    )
                 )
-            )
 
-            // 2. Bottom-left royal indigo / violet bloom
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        JarvisPurple.copy(alpha = 0.42f * glowAlpha * pulse),
-                        JarvisViolet.copy(alpha = 0.24f * glowAlpha),
-                        Color.Transparent
+                // 2. Top-right blazing crimson-red liquid edge glow (exact reference accent)
+                val redCenter = Offset(w * (0.98f + 0.05f * s1), h * (0.28f + 0.07f * c1))
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            JarvisCrimson.copy(alpha = 0.88f * a * pulse),
+                            JarvisMagenta.copy(alpha = 0.42f * a),
+                            Color.Transparent
+                        ),
+                        center = redCenter,
+                        radius = maxOf(w, h) * 0.56f
                     ),
-                    center = Offset(w * (0.14f + 0.06f * s1), h * (0.94f + 0.03f * c1)),
-                    radius = maxOf(w, h) * 0.58f
-                ),
-                radius = maxOf(w, h) * 0.58f,
-                center = Offset(w * (0.14f + 0.06f * s1), h * (0.94f + 0.03f * c1))
-            )
+                    radius = maxOf(w, h) * 0.56f,
+                    center = redCenter
+                )
 
-            // 3. Bottom-center electric cobalt glow
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        JarvisBlue.copy(alpha = 0.52f * glowAlpha),
-                        JarvisViolet.copy(alpha = 0.20f * glowAlpha),
-                        Color.Transparent
+                // 3. Mid-right hot magenta -> orchid liquid bloom bridging red and cobalt
+                val magentaCenter = Offset(w * (0.86f - 0.08f * c1), h * (0.50f + 0.08f * s1))
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            JarvisMagenta.copy(alpha = 0.72f * a),
+                            JarvisPurple.copy(alpha = 0.44f * a),
+                            Color.Transparent
+                        ),
+                        center = magentaCenter,
+                        radius = maxOf(w, h) * 0.50f
                     ),
-                    center = Offset(w * (0.52f + 0.07f * c1), h * (0.98f + 0.02f * s1)),
-                    radius = maxOf(w, h) * 0.52f
-                ),
-                radius = maxOf(w, h) * 0.52f,
-                center = Offset(w * (0.52f + 0.07f * c1), h * (0.98f + 0.02f * s1))
-            )
+                    radius = maxOf(w, h) * 0.50f,
+                    center = magentaCenter
+                )
 
-            // 4. Bottom-right luminous sky-aqua bloom
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        JarvisCyan.copy(alpha = 0.44f * glowAlpha * pulse),
-                        JarvisBlue.copy(alpha = 0.18f * glowAlpha),
-                        Color.Transparent
+                // 4. Lower-left electric cobalt -> indigo glow
+                val blueCenter = Offset(w * (0.18f + 0.10f * s1), h * (0.82f - 0.06f * c1))
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF002BFF).copy(alpha = 0.78f * a * pulse),
+                            JarvisViolet.copy(alpha = 0.34f * a),
+                            Color.Transparent
+                        ),
+                        center = blueCenter,
+                        radius = maxOf(w, h) * 0.58f
                     ),
-                    center = Offset(w * (0.88f - 0.05f * s1), h * (0.95f - 0.03f * c1)),
-                    radius = maxOf(w, h) * 0.48f
-                ),
-                radius = maxOf(w, h) * 0.48f,
-                center = Offset(w * (0.88f - 0.05f * s1), h * (0.95f - 0.03f * c1))
-            )
+                    radius = maxOf(w, h) * 0.58f,
+                    center = blueCenter
+                )
 
-            // 5. Delicate top horizon whisper so upper cards still feel dimensional
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        JarvisBlue.copy(alpha = 0.10f * glowAlpha),
-                        Color.Transparent
+                // 5. Delicate top-left pure obsidian vignette to keep top bar & headline razor-legible
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF030306).copy(alpha = 0.78f * a),
+                            Color.Transparent
+                        ),
+                        center = Offset(w * 0.10f, h * 0.08f),
+                        radius = maxOf(w, h) * 0.46f
                     ),
-                    center = Offset(w * 0.50f, h * (0.30f + 0.02f * s1)),
-                    radius = minOf(w, h) * 0.55f
-                ),
-                radius = minOf(w, h) * 0.55f,
-                center = Offset(w * 0.50f, h * (0.30f + 0.02f * s1))
-            )
+                    radius = maxOf(w, h) * 0.46f,
+                    center = Offset(w * 0.10f, h * 0.08f)
+                )
+            }
         }
 
         content()
@@ -204,56 +261,261 @@ fun LiquidGlassBackground(
 }
 
 /**
- * Translucent midnight-navy liquid glass surface with crisp specular white/ice-blue rim
- * and restrained cobalt-indigo bounce lighting.
+ * Optical Liquid Glass surface with multi-stop specular rim lighting,
+ * dark frosted core, and subtle refractive sheen.
  */
 @Composable
 fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 20.dp,
-    tintAlpha: Float = 0.58f,
-    borderAlpha: Float = 0.24f,
+    tintAlpha: Float = 0.56f,
+    borderAlpha: Float = 0.28f,
     accentGlow: Color? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     val baseSurface = MaterialTheme.colorScheme.surface.copy(alpha = tintAlpha)
-    val glow = accentGlow ?: JarvisViolet
+    val glow = accentGlow ?: Color.White
     val borderBrush = Brush.linearGradient(
         colors = listOf(
-            Color.White.copy(alpha = borderAlpha * 1.10f),
-            glow.copy(alpha = borderAlpha * 0.85f),
-            JarvisCyan.copy(alpha = borderAlpha * 0.52f),
-            Color.White.copy(alpha = borderAlpha * 0.28f)
+            Color.White.copy(alpha = (borderAlpha * 1.45f).coerceAtMost(0.62f)),
+            glow.copy(alpha = (borderAlpha * 0.78f).coerceAtMost(0.42f)),
+            Color.White.copy(alpha = (borderAlpha * 0.22f).coerceAtMost(0.18f)),
+            Color.White.copy(alpha = (borderAlpha * 0.95f).coerceAtMost(0.42f))
         )
     )
     Surface(
         shape = shape,
         color = baseSurface,
         border = BorderStroke(1.dp, borderBrush),
-        shadowElevation = 6.dp,
+        shadowElevation = 8.dp,
         modifier = modifier
     ) {
         Box(
             modifier = Modifier.drawBehind {
-                // Crisp top-edge glass sheen
+                // Top refractive specular highlight band
                 drawRect(
                     brush = Brush.verticalGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.09f), Color.Transparent),
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.14f),
+                            Color.White.copy(alpha = 0.03f),
+                            Color.Transparent
+                        ),
                         startY = 0f,
-                        endY = size.height * 0.36f
+                        endY = size.height * 0.42f
                     )
                 )
-                // Soft bottom cobalt/indigo inner bounce light
+                // Soft inner edge chromatic bounce light
                 drawRect(
                     brush = Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, glow.copy(alpha = 0.09f)),
-                        startY = size.height * 0.64f,
+                        colors = listOf(Color.Transparent, glow.copy(alpha = 0.10f)),
+                        startY = size.height * 0.65f,
                         endY = size.height
                     )
                 )
             },
             content = content
+        )
+    }
+}
+
+/**
+ * Exact stadium-pill Liquid Glass feature card from the reference design,
+ * with a rich neon aurora bleeding softly across the right edge.
+ */
+@Composable
+fun LiquidGlassAuroraCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    auroraStart: Color,
+    auroraEnd: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.97f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "aurora_card_scale"
+    )
+    val shape = RoundedCornerShape(999.dp)
+    val rimBrush = Brush.linearGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.36f),
+            Color.White.copy(alpha = 0.14f),
+            auroraStart.copy(alpha = 0.60f),
+            Color.White.copy(alpha = 0.48f)
+        )
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .scale(scale)
+            .clip(shape)
+            .background(Color(0x9E080912))
+            .border(1.dp, rimBrush, shape)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .drawBehind {
+                val w = size.width
+                val h = size.height
+                // Right-edge liquid aurora wash bleeding through the glass
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            auroraStart.copy(alpha = 0.82f),
+                            auroraEnd.copy(alpha = 0.48f),
+                            Color.Transparent
+                        ),
+                        center = Offset(w * 0.93f, h * 0.72f),
+                        radius = w * 0.46f
+                    ),
+                    radius = w * 0.46f,
+                    center = Offset(w * 0.93f, h * 0.72f)
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.24f),
+                            auroraEnd.copy(alpha = 0.22f),
+                            Color.Transparent
+                        ),
+                        center = Offset(w * 0.86f, h * 0.98f),
+                        radius = w * 0.30f
+                    ),
+                    radius = w * 0.30f,
+                    center = Offset(w * 0.86f, h * 0.98f)
+                )
+                // Crisp top glass reflection arc
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color.White.copy(alpha = 0.12f), Color.Transparent),
+                        startY = 0f,
+                        endY = h * 0.44f
+                    )
+                )
+            }
+            .padding(horizontal = 24.dp, vertical = 22.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = Color.White,
+                modifier = Modifier.size(26.dp)
+            )
+            Spacer(modifier = Modifier.width(18.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.74f)
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.80f),
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    }
+}
+
+/**
+ * Circular translucent liquid-glass icon button for top bar & composer.
+ */
+@Composable
+fun LiquidGlassCircleButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 44.dp,
+    iconSize: Dp = 20.dp,
+    accentTint: Color? = null,
+    activeGlow: Boolean = false
+) {
+    val shape = CircleShape
+    val rimBrush = Brush.linearGradient(
+        colors = listOf(
+            Color.White.copy(alpha = if (activeGlow) 0.56f else 0.34f),
+            (accentTint ?: Color.White).copy(alpha = if (activeGlow) 0.52f else 0.12f),
+            Color.White.copy(alpha = 0.24f)
+        )
+    )
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .background(
+                if (activeGlow && accentTint != null) accentTint.copy(alpha = 0.28f)
+                else Color(0x8A0D0E18)
+            )
+            .border(1.dp, rimBrush, shape)
+            .clickable(onClick = onClick)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (activeGlow && accentTint != null) Color.White else Color.White.copy(alpha = 0.90f),
+            modifier = Modifier.size(iconSize)
+        )
+    }
+}
+
+/**
+ * Compact floating liquid-glass action pill sitting above the composer.
+ */
+@Composable
+fun LiquidGlassQuickPill(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(999.dp)
+    val rimBrush = Brush.linearGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.30f),
+            Color.White.copy(alpha = 0.10f),
+            JarvisCyan.copy(alpha = 0.26f)
+        )
+    )
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier
+            .clip(shape)
+            .background(Color(0x8A0B0D1F))
+            .border(1.dp, rimBrush, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 15.dp, vertical = 9.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = Color.White.copy(alpha = 0.88f),
+            modifier = Modifier.size(15.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Medium,
+            color = Color.White.copy(alpha = 0.92f)
         )
     }
 }
