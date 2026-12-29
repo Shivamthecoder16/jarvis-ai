@@ -351,6 +351,20 @@ class MediaGenerationService:
         if cf_result is not None:
             return cf_result
 
+        # If Cloudflare false-positive flagged an image-to-image edit, retry once as fresh text-to-image
+        if input_image_base64 and cf_error and "flagged" in cf_error.lower():
+            cf_retry, cf_retry_error = self._generate_with_cloudflare(
+                clean_prompt,
+                ratio,
+                timeout=timeout,
+                input_image_base64="",
+                input_image_mime="image/png",
+            )
+            if cf_retry is not None:
+                cf_retry["message"] = f"Generated fresh image for: {clean_prompt[:120]}"
+                return cf_retry
+            cf_error = cf_retry_error or cf_error
+
         # 2. Optional Gemini (only if GEMINI_IMAGE_MODEL is explicitly set for a billed key)
         explicit_gemini_model = (os.getenv("GEMINI_IMAGE_MODEL") or "").strip()
         active_key = (gemini_api_key or "").strip() or (os.getenv("GEMINI_API_KEY") or "").strip()
