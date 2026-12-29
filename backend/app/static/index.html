@@ -7,180 +7,369 @@
   <style>
     :root {
       color-scheme: dark;
-      --bg: #03040a;
-      --surface: rgba(10, 16, 34, 0.72);
-      --border: rgba(165, 180, 252, 0.24);
-      --text: #f8faff;
-      --muted: #9ba8c7;
-      --blue: #2563eb;
-      --indigo: #6366f1;
-      --cyan: #38bdf8;
+      --bg: #030306;
+      --glass: rgba(10, 11, 20, 0.72);
+      --glass-strong: rgba(12, 13, 24, 0.84);
+      --border: rgba(255, 255, 255, 0.18);
+      --border-soft: rgba(255, 255, 255, 0.10);
+      --text: #f9fafb;
+      --muted: #a1a7be;
+      --crimson: #ff1e3c;
+      --magenta: #e11d9e;
+      --violet: #7c3aed;
+      --blue: #1d4ed8;
+      --cyan: #60a5fa;
       --ok: #34d399;
-      --err: #f87171;
+      --err: #ff4d6d;
     }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      padding: 24px 16px;
-      background:
-        radial-gradient(62% 52% at 50% 100%, rgba(37, 99, 235, 0.45), transparent 72%),
-        radial-gradient(45% 42% at 15% 96%, rgba(124, 58, 237, 0.32), transparent 70%),
-        radial-gradient(42% 38% at 88% 95%, rgba(56, 189, 248, 0.28), transparent 70%),
-        var(--bg);
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      min-height: 100%;
+      background: var(--bg);
       color: var(--text);
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow-x: hidden;
     }
-    .card {
-      width: min(500px, 94vw);
-      padding: 32px 28px;
-      border-radius: 26px;
-      background: var(--surface);
+
+    /* Live Spatial Glass 2.0 flowing aurora canvas */
+    .aurora {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+      pointer-events: none;
+      background: var(--bg);
+    }
+    .blob {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(80px);
+      will-change: transform;
+      animation: orbit 10s ease-in-out infinite alternate;
+    }
+    .b-red {
+      width: 58vmax; height: 58vmax;
+      top: -18vmax; right: -16vmax;
+      background: radial-gradient(circle, rgba(255, 30, 60, 0.62), rgba(225, 29, 158, 0.28) 52%, transparent 72%);
+      animation-duration: 9s;
+    }
+    .b-mag {
+      width: 52vmax; height: 52vmax;
+      top: 24vh; right: -14vmax;
+      background: radial-gradient(circle, rgba(225, 29, 158, 0.50), rgba(124, 58, 237, 0.24) 55%, transparent 74%);
+      animation-duration: 12s;
+      animation-direction: alternate-reverse;
+    }
+    .b-blue {
+      width: 64vmax; height: 64vmax;
+      bottom: -24vmax; left: -16vmax;
+      background: radial-gradient(circle, rgba(29, 78, 255, 0.62), rgba(96, 165, 250, 0.18) 55%, transparent 74%);
+      animation-duration: 11s;
+    }
+    .vignette {
+      position: absolute; inset: 0;
+      background: radial-gradient(70% 60% at 12% 10%, rgba(3, 3, 6, 0.85), transparent 68%);
+    }
+    @keyframes orbit {
+      0% { transform: translate3d(-4vw, -3vh, 0) scale(1); }
+      50% { transform: translate3d(4vw, 3vh, 0) scale(1.08); }
+      100% { transform: translate3d(-2vw, 5vh, 0) scale(0.96); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .blob { animation: none; }
+      .eyes-wrap, .eye { transition: none; }
+    }
+
+    /* Main centered Spatial Glass container */
+    .shell {
+      position: relative;
+      z-index: 2;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 18px 28px;
+    }
+
+    /* Top floating bar */
+    .topbar {
+      width: min(620px, 100%);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 14px 7px 8px;
+      border-radius: 999px;
+      background: var(--glass);
       border: 1px solid var(--border);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14);
-      text-align: center;
+      backdrop-filter: blur(22px) saturate(140%);
+      -webkit-backdrop-filter: blur(22px) saturate(140%);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16);
     }
     .orb {
-      width: 68px;
-      height: 68px;
-      margin: 0 auto 18px;
+      width: 34px;
+      height: 34px;
       border-radius: 50%;
       position: relative;
-      background:
-        radial-gradient(circle at 32% 28%, #1f3a8a, #0a1026 62%, #03050c 100%);
-      border: 1.5px solid rgba(56, 189, 248, 0.55);
-      box-shadow: 0 0 36px rgba(37, 99, 235, 0.48), inset 0 0 18px rgba(56, 189, 248, 0.25);
+      background: radial-gradient(circle at 32% 28%, #1e2a78, #090b1c 64%, #030306 100%);
+      border: 1px solid rgba(255, 255, 255, 0.36);
+      box-shadow: 0 0 18px rgba(225, 29, 158, 0.42), inset 0 0 10px rgba(96, 165, 250, 0.25);
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 10px;
     }
     .eyes-wrap {
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 10px;
+      gap: 5px;
       will-change: transform;
       transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
     }
     .eye {
-      width: 7px;
-      height: 18px;
+      width: 4px;
+      height: 10px;
       border-radius: 999px;
-      background: linear-gradient(180deg, #ffffff, #ccf0ff);
-      box-shadow: 0 0 10px rgba(56, 189, 248, 0.75);
+      background: linear-gradient(180deg, #ffffff, #dbeafe);
+      box-shadow: 0 0 8px rgba(96, 165, 250, 0.8);
       transform-origin: center;
       transition: transform 0.12s ease-in-out;
     }
-    .eye.blink {
-      transform: scaleY(0.12);
+    .eye.blink { transform: scaleY(0.12); }
+    .brand-name {
+      font-size: 0.92rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
     }
-    @media (prefers-reduced-motion: reduce) {
-      .eyes-wrap, .eye { transition: none; }
+    .ai-badge {
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      background: linear-gradient(90deg, var(--crimson), var(--magenta), var(--blue));
+      color: #fff;
     }
     .status {
       display: inline-flex;
       align-items: center;
       gap: 7px;
-      padding: 5px 12px;
+      padding: 8px 14px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      font-size: 0.8rem;
+      background: var(--glass);
+      border: 1px solid var(--border-soft);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      font-size: 0.78rem;
       color: var(--muted);
-      margin-bottom: 16px;
+      white-space: nowrap;
     }
     .dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; }
-    .dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
-    .dot.err { background: var(--err); box-shadow: 0 0 8px var(--err); }
-    h1 {
-      margin: 0 0 10px;
-      font-size: 1.65rem;
-      font-weight: 650;
-      letter-spacing: -0.02em;
-    }
-    p {
-      margin: 0 0 22px;
-      color: var(--muted);
-      font-size: 0.95rem;
-      line-height: 1.55;
-    }
-    .actions {
+    .dot.ok { background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+    .dot.err { background: var(--err); box-shadow: 0 0 10px var(--err); }
+
+    /* Center Hero + Signature Aurora Stadium Cards */
+    .hero {
+      width: min(560px, 100%);
       display: flex;
       flex-direction: column;
+      gap: 18px;
+      padding: 36px 0;
+    }
+    h1 {
+      font-size: clamp(2.2rem, 6vw, 3.1rem);
+      font-weight: 450;
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      color: #fff;
+    }
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.98rem;
+      line-height: 1.55;
+      max-width: 46ch;
+      margin-top: -6px;
+    }
+
+    /* Exact stadium-pill Liquid Glass Aurora Cards matching Android app */
+    .aurora-card {
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      padding: 22px 24px;
+      border-radius: 999px;
+      background: rgba(8, 9, 18, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      backdrop-filter: blur(24px) saturate(140%);
+      -webkit-backdrop-filter: blur(24px) saturate(140%);
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.50), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+      text-decoration: none;
+      color: #fff;
+      transition: transform 0.16s ease, border-color 0.2s ease;
+    }
+    .aurora-card:hover { transform: translateY(-2px); border-color: rgba(255, 255, 255, 0.40); }
+    .aurora-card:active { transform: scale(0.98); }
+    .aurora-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.10), transparent 44%);
+    }
+    .aurora-card::after {
+      content: "";
+      position: absolute;
+      width: 48%;
+      height: 220%;
+      right: -8%;
+      bottom: -70%;
+      border-radius: 50%;
+      filter: blur(28px);
+      pointer-events: none;
+      opacity: 0.85;
+    }
+    .card-crimson::after {
+      background: radial-gradient(circle, rgba(255, 30, 60, 0.85), rgba(225, 29, 158, 0.52) 55%, transparent 75%);
+    }
+    .card-cobalt::after {
+      background: radial-gradient(circle, rgba(124, 58, 237, 0.82), rgba(96, 165, 250, 0.48) 58%, transparent 76%);
+    }
+    .card-icon {
+      position: relative;
+      z-index: 1;
+      width: 42px;
+      height: 42px;
+      flex-shrink: 0;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      font-size: 1.15rem;
+    }
+    .card-copy {
+      position: relative;
+      z-index: 1;
+      flex: 1;
+      min-width: 0;
+    }
+    .card-copy strong {
+      display: block;
+      font-size: 1.05rem;
+      font-weight: 600;
+    }
+    .card-copy span {
+      display: block;
+      margin-top: 2px;
+      font-size: 0.84rem;
+      color: rgba(255, 255, 255, 0.72);
+    }
+    .chev {
+      position: relative;
+      z-index: 1;
+      font-size: 1.3rem;
+      color: rgba(255, 255, 255, 0.82);
+    }
+
+    /* Bottom quick pills matching the app */
+    .quick-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
       gap: 10px;
     }
-    .btn {
+    .quick-pill {
       display: inline-flex;
       align-items: center;
-      justify-content: center;
-      padding: 12px 18px;
-      border-radius: 14px;
-      font-size: 0.92rem;
-      font-weight: 600;
-      text-decoration: none;
-      transition: transform 0.15s ease, opacity 0.15s ease;
-    }
-    .btn:active { transform: scale(0.98); }
-    .primary {
-      background: linear-gradient(135deg, var(--blue), var(--indigo), var(--cyan));
-      color: #ffffff;
-      box-shadow: 0 10px 26px rgba(37, 99, 235, 0.35);
-    }
-    .row {
-      display: flex;
-      gap: 10px;
-    }
-    .secondary {
-      flex: 1;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      color: var(--text);
+      gap: 7px;
+      padding: 10px 16px;
+      border-radius: 999px;
+      background: rgba(11, 13, 31, 0.68);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      color: rgba(255, 255, 255, 0.90);
+      font-size: 0.84rem;
       font-weight: 500;
-    }
-    footer {
-      margin-top: 20px;
-      font-size: 0.78rem;
-      color: #64748b;
-      display: flex;
-      justify-content: center;
-      gap: 14px;
-    }
-    footer a {
-      color: var(--muted);
       text-decoration: none;
+      transition: transform 0.15s ease, border-color 0.2s ease, background 0.2s ease;
     }
-    footer a:hover { color: var(--text); }
+    .quick-pill:hover {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(255, 255, 255, 0.34);
+      transform: translateY(-1px);
+    }
+    .credit {
+      margin-top: 12px;
+      text-align: center;
+      font-size: 0.76rem;
+      color: rgba(255, 255, 255, 0.42);
+    }
   </style>
 </head>
 <body>
-  <main class="card">
-    <div class="orb" aria-hidden="true">
-      <div class="eyes-wrap" id="eyes">
-        <span class="eye"></span>
-        <span class="eye"></span>
+  <div class="aurora" aria-hidden="true">
+    <div class="blob b-red"></div>
+    <div class="blob b-mag"></div>
+    <div class="blob b-blue"></div>
+    <div class="vignette"></div>
+  </div>
+
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand-pill">
+        <div class="orb" aria-hidden="true">
+          <div class="eyes-wrap" id="eyes">
+            <span class="eye"></span>
+            <span class="eye"></span>
+          </div>
+        </div>
+        <span class="brand-name">JARVIS</span>
+        <span class="ai-badge">AI</span>
       </div>
-    </div>
-    <div class="status"><span id="dot" class="dot"></span><span id="label">Checking API status…</span></div>
-    <h1>JARVIS AI</h1>
-    <p>Personal autonomous AI assistant created by Shivam. Download the Android app to chat, use Screen Intelligence, and run Agent Mode.</p>
-    <div class="actions">
-      <a class="btn primary" href="https://github.com/Shivamthecoder16/jarvis-ai/releases/latest" target="_blank" rel="noopener">Download Latest Android App</a>
-      <div class="row">
-        <a class="btn secondary" href="https://github.com/Shivamthecoder16/jarvis-ai/releases" target="_blank" rel="noopener">All Versions</a>
-        <a class="btn secondary" href="/api/health">API Health</a>
-      </div>
-    </div>
+      <div class="status"><span id="dot" class="dot"></span><span id="label">Checking API…</span></div>
+    </header>
+
+    <main class="hero">
+      <h1>How can I help<br />you today?</h1>
+      <p class="subtitle">Free personal AI agent built by Shivam. Chat, search the web live, read PDFs, generate &amp; edit images, and control your Android phone.</p>
+
+      <a class="aurora-card card-crimson" href="https://github.com/Shivamthecoder16/jarvis-ai/releases/latest" target="_blank" rel="noopener">
+        <div class="card-icon" aria-hidden="true">⬇</div>
+        <div class="card-copy">
+          <strong>Download Android App</strong>
+          <span>Latest signed JARVIS AI release APK</span>
+        </div>
+        <span class="chev" aria-hidden="true">›</span>
+      </a>
+
+      <a class="aurora-card card-cobalt" href="https://github.com/Shivamthecoder16/jarvis-ai/releases" target="_blank" rel="noopener">
+        <div class="card-icon" aria-hidden="true">✦</div>
+        <div class="card-copy">
+          <strong>All Versions &amp; Features</strong>
+          <span>Browse release history &amp; changelogs</span>
+        </div>
+        <span class="chev" aria-hidden="true">›</span>
+      </a>
+    </main>
+
     <footer>
-      <a href="/admin">Admin Console</a>
-      <span>·</span>
-      <a href="https://github.com/Shivamthecoder16/jarvis-ai" target="_blank" rel="noopener">GitHub</a>
+      <div class="quick-row">
+        <a class="quick-pill" href="/api/health">API Health</a>
+        <a class="quick-pill" href="/admin">Admin Console</a>
+        <a class="quick-pill" href="https://github.com/Shivamthecoder16/jarvis-ai" target="_blank" rel="noopener">GitHub</a>
+      </div>
+      <div class="credit">JARVIS AI · Built with Spatial Glass 2.0</div>
     </footer>
-  </main>
+  </div>
+
   <script>
     fetch('/api/health')
       .then(r => r.ok ? r.json() : Promise.reject(r.status))
@@ -198,15 +387,7 @@
       const eyesWrap = document.getElementById('eyes');
       const eyeEls = eyesWrap.querySelectorAll('.eye');
       const poses = [
-        [0, 0],
-        [-10, 0],
-        [10, 0],
-        [-7, -4],
-        [7, -4],
-        [-6, 4],
-        [6, 4],
-        [0, -3],
-        [0, 0]
+        [0, 0], [-4, 0], [4, 0], [-3, -2], [3, -2], [-2, 2], [2, 2], [0, -2], [0, 0]
       ];
       let lastIdx = 0;
 
@@ -216,8 +397,7 @@
         lastIdx = idx;
         const [x, y] = poses[idx];
         eyesWrap.style.transform = `translate(${x}px, ${y}px)`;
-        const nextDelay = 1200 + Math.random() * 2000;
-        setTimeout(glance, nextDelay);
+        setTimeout(glance, 1200 + Math.random() * 2000);
       }
 
       function blink(doubleLeft = 0) {
@@ -227,9 +407,7 @@
           if (doubleLeft > 0) {
             setTimeout(() => blink(doubleLeft - 1), 160);
           } else {
-            const nextBlink = 2800 + Math.random() * 3400;
-            const doDouble = Math.random() < 0.22 ? 1 : 0;
-            setTimeout(() => blink(doDouble), nextBlink);
+            setTimeout(() => blink(Math.random() < 0.22 ? 1 : 0), 2800 + Math.random() * 3400);
           }
         }, 125);
       }
