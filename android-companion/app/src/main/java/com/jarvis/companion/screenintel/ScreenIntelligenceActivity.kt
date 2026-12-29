@@ -108,17 +108,6 @@ import com.jarvis.companion.data.JarvisApiClient
 import com.jarvis.companion.data.LocalMemoryStore
 import com.jarvis.companion.data.SecureStorage
 import com.jarvis.companion.ui.components.LiquidGlassSurface
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
-import com.jarvis.companion.ui.theme.GeminiBlue
-import com.jarvis.companion.ui.theme.GeminiGreen
-import com.jarvis.companion.ui.theme.GeminiLightBlue
-import com.jarvis.companion.ui.theme.GeminiRed
-import com.jarvis.companion.ui.theme.GeminiSkyBlue
-import com.jarvis.companion.ui.theme.GeminiYellow
 import com.jarvis.companion.ui.theme.JarvisBlue
 import com.jarvis.companion.ui.theme.JarvisCompanionTheme
 import com.jarvis.companion.ui.theme.JarvisCrimson
@@ -128,7 +117,6 @@ import com.jarvis.companion.ui.theme.JarvisPurple
 import com.jarvis.companion.ui.theme.JarvisRose
 import com.jarvis.companion.ui.theme.JarvisViolet
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -246,34 +234,8 @@ private fun ScreenIntelligenceContent(
     val phase by inf.animateFloat(
         initialValue = 0f,
         targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(3200, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(3400, easing = LinearEasing), RepeatMode.Restart),
         label = "glow_phase"
-    )
-
-    // Gemini Circle -> Pill launch morph + 2-stage 4-color launch -> calm blue glow
-    var pillExpanded by remember { mutableStateOf(false) }
-    var settledToBlue by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        pillExpanded = true
-        delay(1700)
-        settledToBlue = true
-    }
-    val morphProgress by animateFloatAsState(
-        targetValue = if (pillExpanded) 1f else 0f,
-        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
-        label = "gemini_circle_to_pill"
-    )
-    val blueBlend by animateFloatAsState(
-        targetValue = if (settledToBlue && !isAsking) 1f else 0f,
-        animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing),
-        label = "gemini_two_stage_blend"
-    )
-    val activeGlowColors = listOf(
-        lerp(GeminiRed, GeminiBlue, blueBlend),
-        lerp(GeminiYellow, GeminiSkyBlue, blueBlend),
-        lerp(GeminiGreen, GeminiLightBlue, blueBlend),
-        lerp(GeminiBlue, GeminiBlue, blueBlend),
-        lerp(GeminiRed, GeminiSkyBlue, blueBlend)
     )
 
     fun askJarvis(customPrompt: String? = null) {
@@ -465,26 +427,32 @@ private fun ScreenIntelligenceContent(
             }
         }
 
-        // Fullscreen Gemini "Infinity" perimeter edge glow (4-color burst -> calm blue; intensifies when active)
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val cx = w * 0.5f
-            val cy = h * 0.5f
-            val dx = cos(phase) * w * 0.65f
-            val dy = sin(phase) * h * 0.65f
-            val edgeAlpha = if (hasActiveOverlay || isAsking || !settledToBlue) 0.92f else 0.42f
-            drawRect(
-                brush = Brush.linearGradient(
-                    colors = activeGlowColors,
-                    start = Offset(cx - dx, cy - dy),
-                    end = Offset(cx + dx, cy + dy)
-                ),
-                alpha = edgeAlpha,
-                style = Stroke(width = if (hasActiveOverlay || isAsking) 16f else 10f)
-            )
-        }
+        // Live flowing Spatial Glass 2.0 edge glow when actively capturing or showing a captured screen
         if (hasActiveOverlay) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                val cx = w * 0.5f
+                val cy = h * 0.5f
+                val dx = cos(phase) * w * 0.65f
+                val dy = sin(phase) * h * 0.65f
+                val edgeColors = listOf(
+                    JarvisCrimson,
+                    JarvisMagenta,
+                    JarvisViolet,
+                    JarvisBlue,
+                    JarvisCyan,
+                    JarvisCrimson
+                )
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = edgeColors,
+                        start = Offset(cx - dx, cy - dy),
+                        end = Offset(cx + dx, cy + dy)
+                    ),
+                    style = Stroke(width = 16f)
+                )
+            }
 
             // Minimal top status & Close / Stop controls
             Row(
@@ -653,21 +621,23 @@ private fun ScreenIntelligenceContent(
                 }
             }
 
-            // Floating Gemini-style "Ask JARVIS" pill bar (Circle -> Pill morph + 2-stage 4-color -> blue glow)
+            // Floating Spatial Glass 2.0 live aurora "Ask JARVIS" pill bar
+            val glowColors = listOf(
+                JarvisCrimson,
+                JarvisMagenta,
+                JarvisViolet,
+                JarvisBlue,
+                JarvisCyan,
+                JarvisCrimson
+            )
             val pillShape = RoundedCornerShape(32.dp)
 
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .graphicsLayer {
-                        scaleX = 0.24f + 0.76f * morphProgress
-                        scaleY = 0.86f + 0.14f * morphProgress
-                        translationY = (1f - morphProgress) * 28.dp.toPx()
-                        alpha = 0.25f + 0.75f * morphProgress
-                    }
                     .padding(horizontal = 2.dp, vertical = 4.dp)
             ) {
-                // Smooth continuously orbiting layered outer halo glow (4-color burst -> calm Gemini Blue)
+                // Smooth continuously orbiting layered outer halo glow (Android 10–15 compatible)
                 Canvas(modifier = Modifier.matchParentSize()) {
                     val w = size.width
                     val h = size.height
@@ -678,13 +648,13 @@ private fun ScreenIntelligenceContent(
                     val ex = cx - cos(phase) * w * 0.62f
                     val ey = cy - sin(phase) * h * 1.1f
                     val glowBrush = Brush.linearGradient(
-                        colors = activeGlowColors,
+                        colors = glowColors,
                         start = Offset(sx, sy),
                         end = Offset(ex, ey)
                     )
                     val corner = CornerRadius(36.dp.toPx(), 36.dp.toPx())
-                    // Wide ambient aura (intensifies while asking)
-                    val pulseAlpha = if (isAsking) 0.36f else 0.26f
+                    // Wide ambient aura (intensifies slightly while answering)
+                    val pulseAlpha = if (isAsking) 0.34f else 0.24f
                     drawRoundRect(
                         brush = glowBrush,
                         topLeft = Offset(-11.dp.toPx(), -11.dp.toPx()),
@@ -698,7 +668,7 @@ private fun ScreenIntelligenceContent(
                         topLeft = Offset(-5.5.dp.toPx(), -5.5.dp.toPx()),
                         size = Size(w + 11.dp.toPx(), h + 11.dp.toPx()),
                         cornerRadius = CornerRadius(38.dp.toPx(), 38.dp.toPx()),
-                        alpha = if (isAsking) 0.66f else 0.54f
+                        alpha = if (isAsking) 0.62f else 0.50f
                     )
                     // Tight neon live edge
                     drawRoundRect(
@@ -706,11 +676,11 @@ private fun ScreenIntelligenceContent(
                         topLeft = Offset(-1.5.dp.toPx(), -1.5.dp.toPx()),
                         size = Size(w + 3.dp.toPx(), h + 3.dp.toPx()),
                         cornerRadius = corner,
-                        alpha = 0.94f
+                        alpha = 0.92f
                     )
                 }
 
-                // Deep obsidian frosted glass rounded pill with crisp illuminated inner rim
+                // Deep obsidian frosted glass rounded pill with crisp hairline rim
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -722,8 +692,8 @@ private fun ScreenIntelligenceContent(
                             brush = Brush.linearGradient(
                                 listOf(
                                     Color(0xD9FFFFFF),
-                                    lerp(GeminiBlue, GeminiLightBlue, blueBlend).copy(alpha = 0.72f),
-                                    Color(0xCCDBEAFE)
+                                    JarvisMagenta.copy(alpha = 0.55f),
+                                    Color(0xB3DBEAFE)
                                 )
                             ),
                             shape = pillShape
@@ -778,27 +748,20 @@ private fun ScreenIntelligenceContent(
                         )
                     }
 
-                    // Mic button (voice input with signature Gemini light-blue ring)
+                    // Mic button (voice input)
                     IconButton(
                         onClick = { launchVoiceInput() },
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(CircleShape)
-                            .border(
-                                width = 1.25.dp,
-                                color = lerp(GeminiBlue, GeminiLightBlue, blueBlend).copy(alpha = 0.65f),
-                                shape = CircleShape
-                            )
+                        modifier = Modifier.size(42.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Mic,
                             contentDescription = "Voice input",
-                            tint = GeminiLightBlue,
-                            modifier = Modifier.size(21.dp)
+                            tint = Color(0xFFE8ECF8),
+                            modifier = Modifier.size(23.dp)
                         )
                     }
 
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(2.dp))
 
                     // Far-right circular Live / Waveform-Sparkle button (or Send when text entered)
                     if (isAsking) {
@@ -811,7 +774,7 @@ private fun ScreenIntelligenceContent(
                         ) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(22.dp),
-                                color = GeminiLightBlue,
+                                color = JarvisCyan,
                                 strokeWidth = 2.dp
                             )
                         }
@@ -821,7 +784,7 @@ private fun ScreenIntelligenceContent(
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(CircleShape)
-                                .background(Brush.linearGradient(listOf(GeminiBlue, GeminiSkyBlue, GeminiLightBlue)))
+                                .background(Brush.linearGradient(listOf(JarvisCrimson, JarvisMagenta, JarvisBlue)))
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.ArrowUpward,

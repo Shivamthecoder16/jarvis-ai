@@ -82,70 +82,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 
 /**
- * Clean 4-point Gemini sparkle rendered with the official Google 4-color blend
- * (Blue #4285F4, Red #EA4335, Yellow #FBBC04, Green #34A853) and gentle breathing scale.
- */
-@Composable
-fun GeminiSparkleLogo(
-    size: Dp = 44.dp,
-    reduceMotion: Boolean = false,
-    modifier: Modifier = Modifier
-) {
-    val scale = if (reduceMotion) {
-        1f
-    } else {
-        val inf = rememberInfiniteTransition(label = "gemini_sparkle_breathe")
-        val s by inf.animateFloat(
-            initialValue = 0.94f,
-            targetValue = 1.06f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(2600, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "sparkle_scale"
-        )
-        s
-    }
-    Canvas(modifier = modifier.size(size).scale(scale)) {
-        val w = this.size.width
-        val h = this.size.height
-        val cx = w * 0.5f
-        val cy = h * 0.5f
-        val path = Path().apply {
-            moveTo(cx, 0f)
-            quadraticBezierTo(cx, cy, w, cy)
-            quadraticBezierTo(cx, cy, cx, h)
-            quadraticBezierTo(cx, cy, 0f, cy)
-            quadraticBezierTo(cx, cy, cx, 0f)
-            close()
-        }
-        // Soft radial glow behind the sparkle
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(Color(0x554285F4), Color.Transparent),
-                center = Offset(cx, cy),
-                radius = w * 0.72f
-            ),
-            radius = w * 0.72f,
-            center = Offset(cx, cy)
-        )
-        drawPath(
-            path = path,
-            brush = Brush.sweepGradient(
-                colors = listOf(
-                    Color(0xFF4285F4),
-                    Color(0xFF34A853),
-                    Color(0xFFFBBC04),
-                    Color(0xFFEA4335),
-                    Color(0xFF4285F4)
-                ),
-                center = Offset(cx, cy)
-            )
-        )
-    }
-}
-
-/**
  * Spatial Glass 2.0 live canvas:
  * - At rest (`isLive == false`): serene deep obsidian dark theme (`#030306`).
  * - While JARVIS is answering (`isLive == true`): comes unmistakably ALIVE with fast,
@@ -694,18 +630,13 @@ fun JarvisThinkingBubble(
         label = "thinking_border_sweep"
     )
     val shape = RoundedCornerShape(999.dp)
-    val dotColors = listOf(
-        Color(0xFF4285F4), // Gemini Blue
-        Color(0xFFEA4335), // Google Red
-        Color(0xFFFBBC04), // Google Yellow
-        Color(0xFF34A853)  // Google Green
-    )
+    val dotColors = listOf(JarvisCrimson, JarvisMagenta, JarvisCyan)
     val rimBrush = Brush.horizontalGradient(
         colors = listOf(
-            Color(0xFF4285F4).copy(alpha = 0.30f + 0.50f * sweep),
-            Color(0xFF4796E3).copy(alpha = 0.78f),
-            Color(0xFFA8C7FA).copy(alpha = 0.85f),
-            Color(0xFF4285F4).copy(alpha = 0.30f + 0.50f * (1f - sweep))
+            JarvisBlue.copy(alpha = 0.25f + 0.45f * sweep),
+            JarvisMagenta.copy(alpha = 0.72f),
+            Color.White.copy(alpha = 0.52f),
+            JarvisCyan.copy(alpha = 0.35f + 0.45f * (1f - sweep))
         )
     )
 
@@ -722,10 +653,10 @@ fun JarvisThinkingBubble(
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            for (i in 0..3) {
-                val wave = 0.5f + 0.5f * sin(phase - i * 0.95f)
-                val dotSize = (5.5f + wave * 3.5f).dp
-                val dotAlpha = 0.45f + wave * 0.55f
+            for (i in 0..2) {
+                val wave = 0.5f + 0.5f * sin(phase - i * 1.15f)
+                val dotSize = (6.5f + wave * 3.5f).dp
+                val dotAlpha = 0.42f + wave * 0.58f
                 Box(
                     modifier = Modifier
                         .size(dotSize)

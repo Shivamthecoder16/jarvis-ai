@@ -26,16 +26,6 @@ val JarvisRose = Color(0xFFFF4D6D)
 val JarvisTextPrimary = Color(0xFFF9FAFB)
 val JarvisTextSecondary = Color(0xFFA1A7BE)
 
-// Official Google Gemini Palette Tokens (Classic Sparkle + 2025/2026 4-Color Expressive Glow)
-val GeminiBlue = Color(0xFF4285F4)
-val GeminiSkyBlue = Color(0xFF4796E3)
-val GeminiLightBlue = Color(0xFFA8C7FA)
-val GeminiRed = Color(0xFFEA4335)
-val GeminiYellow = Color(0xFFFBBC04)
-val GeminiGreen = Color(0xFF34A853)
-val GeminiPurple = Color(0xFF9177C7)
-val GeminiRose = Color(0xFFCA6673)
-
 private val JarvisDarkColorScheme = darkColorScheme(
     primary = Color(0xFFEEF2FF),
     onPrimary = Color(0xFF050814),
