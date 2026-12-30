@@ -37,15 +37,9 @@ data class AccountProfile(
     val emailVerified: Boolean
 )
 
-data class OtpChallenge(
-    val challengeId: String,
-    val email: String,
-    val purpose: String
-)
-
 /**
  * Phase M4: Minimal dark/light Material 3 Account screen for multi-user sign-in,
- * sign-up, 6-digit email OTP verification, sign-out, and sign-out-all-devices.
+ * sign-up, verification status, sign-out, and sign-out-all-devices.
  */
 @Composable
 fun AccountScreen(
@@ -55,17 +49,12 @@ fun AccountScreen(
     onLogin: (email: String, password: String) -> Unit,
     onRegister: (email: String, password: String, displayName: String) -> Unit,
     onLogout: () -> Unit,
-    onLogoutAll: (revokeDevices: Boolean) -> Unit,
-    pendingOtp: OtpChallenge? = null,
-    onVerifyOtp: (challengeId: String, code: String) -> Unit = { _, _ -> },
-    onResendOtp: (challengeId: String) -> Unit = {},
-    onCancelOtp: () -> Unit = {}
+    onLogoutAll: (revokeDevices: Boolean) -> Unit
 ) {
     var isRegisterMode by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var displayName by remember { mutableStateOf("") }
-    var otpCode by remember(pendingOtp?.challengeId) { mutableStateOf("") }
 
     Column(
         modifier = Modifier
@@ -75,12 +64,7 @@ fun AccountScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text(
-            text = when {
-                profile != null -> "Account & Security"
-                pendingOtp != null -> "Verify Your Email"
-                isRegisterMode -> "Create Account"
-                else -> "Sign In"
-            },
+            text = if (profile != null) "Account & Security" else if (isRegisterMode) "Create Account" else "Sign In",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold
         )
@@ -93,57 +77,7 @@ fun AccountScreen(
             )
         }
 
-        if (profile == null && pendingOtp != null) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = "Enter the 6-digit verification code sent to ${pendingOtp.email}.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedTextField(
-                        value = otpCode,
-                        onValueChange = { raw ->
-                            val digits = raw.filter { it.isDigit() }.take(6)
-                            otpCode = digits
-                        },
-                        label = { Text("6-digit OTP code") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Button(
-                        onClick = { onVerifyOtp(pendingOtp.challengeId, otpCode) },
-                        enabled = !isLoading && otpCode.length == 6,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
-                    ) {
-                        Text(if (isLoading) "Verifying..." else "Verify Code")
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(
-                            onClick = { onResendOtp(pendingOtp.challengeId) },
-                            enabled = !isLoading,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f).height(44.dp)
-                        ) {
-                            Text("Resend Code")
-                        }
-                        OutlinedButton(
-                            onClick = onCancelOtp,
-                            enabled = !isLoading,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f).height(44.dp)
-                        ) {
-                            Text("Back")
-                        }
-                    }
-                }
-            }
-        } else if (profile == null) {
+        if (profile == null) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = RoundedCornerShape(14.dp),

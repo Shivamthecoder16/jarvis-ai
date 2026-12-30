@@ -141,7 +141,6 @@ fun JarvisCompanionApp() {
     var accountProfile by remember { mutableStateOf<AccountProfile?>(storage.loadAccountProfile()) }
     var accountBusy by remember { mutableStateOf(false) }
     var accountError by remember { mutableStateOf<String?>(null) }
-    var pendingOtpChallenge by remember { mutableStateOf<com.jarvis.companion.ui.screens.OtpChallenge?>(null) }
 
     // Workspace state (Gemini / ChatGPT style)
     var subRoute by remember { mutableStateOf(SubRoute.WORKSPACE) }
@@ -1578,62 +1577,12 @@ fun JarvisCompanionApp() {
                             profile = accountProfile,
                             isLoading = accountBusy,
                             errorMessage = accountError,
-                            pendingOtp = pendingOtpChallenge,
                             onLogin = { email, password ->
                                 scope.launch {
                                     accountBusy = true
                                     accountError = null
                                     api.login(activeServerUrl, email, password)
-                                        .onSuccess { res ->
-                                            when (res) {
-                                                is JarvisApiClient.AuthFlowResult.OtpRequired -> {
-                                                    pendingOtpChallenge = res.challenge
-                                                }
-                                                is JarvisApiClient.AuthFlowResult.Authenticated -> {
-                                                    pendingOtpChallenge = null
-                                                    storage.saveAccountSession(res.token, res.profile)
-                                                    accountToken = res.token
-                                                    accountProfile = res.profile
-                                                    refreshConversations("")
-                                                    subRoute = SubRoute.WORKSPACE
-                                                }
-                                            }
-                                        }
-                                        .onFailure { accountError = it.message }
-                                    accountBusy = false
-                                }
-                            },
-                            onRegister = { email, password, name ->
-                                scope.launch {
-                                    accountBusy = true
-                                    accountError = null
-                                    api.register(activeServerUrl, email, password, name)
-                                        .onSuccess { res ->
-                                            when (res) {
-                                                is JarvisApiClient.AuthFlowResult.OtpRequired -> {
-                                                    pendingOtpChallenge = res.challenge
-                                                }
-                                                is JarvisApiClient.AuthFlowResult.Authenticated -> {
-                                                    pendingOtpChallenge = null
-                                                    storage.saveAccountSession(res.token, res.profile)
-                                                    accountToken = res.token
-                                                    accountProfile = res.profile
-                                                    refreshConversations("")
-                                                    subRoute = SubRoute.WORKSPACE
-                                                }
-                                            }
-                                        }
-                                        .onFailure { accountError = it.message }
-                                    accountBusy = false
-                                }
-                            },
-                            onVerifyOtp = { challengeId, code ->
-                                scope.launch {
-                                    accountBusy = true
-                                    accountError = null
-                                    api.verifyOtp(activeServerUrl, challengeId, code)
                                         .onSuccess { (tok, prof) ->
-                                            pendingOtpChallenge = null
                                             storage.saveAccountSession(tok, prof)
                                             accountToken = tok
                                             accountProfile = prof
@@ -1644,21 +1593,21 @@ fun JarvisCompanionApp() {
                                     accountBusy = false
                                 }
                             },
-                            onResendOtp = { challengeId ->
+                            onRegister = { email, password, name ->
                                 scope.launch {
                                     accountBusy = true
                                     accountError = null
-                                    api.resendOtp(activeServerUrl, challengeId)
-                                        .onSuccess { refreshed ->
-                                            pendingOtpChallenge = refreshed
+                                    api.register(activeServerUrl, email, password, name)
+                                        .onSuccess { (tok, prof) ->
+                                            storage.saveAccountSession(tok, prof)
+                                            accountToken = tok
+                                            accountProfile = prof
+                                            refreshConversations("")
+                                            subRoute = SubRoute.WORKSPACE
                                         }
                                         .onFailure { accountError = it.message }
                                     accountBusy = false
                                 }
-                            },
-                            onCancelOtp = {
-                                pendingOtpChallenge = null
-                                accountError = null
                             },
                             onLogout = {
                                 scope.launch {
