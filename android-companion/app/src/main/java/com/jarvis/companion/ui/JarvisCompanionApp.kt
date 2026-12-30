@@ -141,6 +141,7 @@ fun JarvisCompanionApp() {
     var accountProfile by remember { mutableStateOf<AccountProfile?>(storage.loadAccountProfile()) }
     var accountBusy by remember { mutableStateOf(false) }
     var accountError by remember { mutableStateOf<String?>(null) }
+    var pendingOtpChallenge by remember { mutableStateOf<com.jarvis.companion.ui.screens.OtpChallenge?>(null) }
 
     // Workspace state (Gemini / ChatGPT style)
     var subRoute by remember { mutableStateOf(SubRoute.WORKSPACE) }
