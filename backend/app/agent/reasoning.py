@@ -8,7 +8,7 @@ from typing import Any
 from app.agent.execution import ExecutionEngine
 from app.agent.memory import MemoryManager
 from app.agent.planner import PlannedStep, TaskPlanner
-from app.agent.providers import AIProvider, resolve_provider
+from app.agent.providers import AIProvider, build_fallback_chain, resolve_provider
 from app.config import Settings
 from app.database import Database
 
@@ -109,9 +109,11 @@ class ReasoningEngine:
             "user's open Android app. Do NOT say their phone or tablet is offline or disconnected, and do not assume "
             "their device is a tablet — simply say 'device' or confirm you are running the action.\n"
             "7. If asked who created, built, made, or owns you, clearly state that you were created and are owned by Shivam (Shivamthecoder16).\n"
-            "8. JARVIS HAS built-in free AI image generation and image editing (Cloudflare Workers AI FLUX.2 + Pollinations backup). "
-            "Never say you lack image generation. If the user writes 'create image' or 'generate image' without saying what to draw, "
-            "politely ask what they want to create (e.g. 'Create an image of a futuristic city at night').\n"
+            "8. JARVIS HAS built-in free AI image generation and image editing via the 'generate_image' tool (Cloudflare FLUX.2). "
+            "Whenever the user asks to create, draw, generate, edit, regenerate, or improve an image in ANY language "
+            "(including 'now generate', 'generate', 'make it realistic', 'looks like cartoon', 'photo banao', etc.), "
+            "CALL the 'generate_image' tool immediately with a detailed photorealistic prompt. "
+            "NEVER print fake markdown image links like ![...](https://image.pollinations.ai/...) or pretend an image is generating in text.\n"
             f"\nPersistent User Memory Context:\n{memory_ctx}"
         )
 
@@ -153,16 +155,31 @@ class ReasoningEngine:
         had_error = False
         provider_error: str | None = None
 
+        fallback_chain = build_fallback_chain(self.settings, provider)
+        active_provider = provider
         max_steps = self.settings.max_agent_steps
         for _turn in range(max_steps):
-            try:
-                llm_resp = provider.generate(
-                    messages=llm_messages,
-                    tools=tool_schemas,
-                    system_prompt=system_prompt,
-                )
-            except Exception as exc:
-                provider_error = f"{type(exc).__name__}: {exc}"
+            llm_resp = None
+            last_exc: Exception | None = None
+            candidates = [active_provider] + [p for p in fallback_chain if p is not active_provider]
+            for cand in candidates:
+                try:
+                    cand_tools = self.executor.registry.export_tools_for_provider(cand.name)
+                    llm_resp = cand.generate(
+                        messages=llm_messages,
+                        tools=cand_tools,
+                        system_prompt=system_prompt,
+                    )
+                    if cand is not active_provider:
+                        active_provider = cand
+                        provider = cand
+                        tool_schemas = cand_tools
+                    break
+                except Exception as exc:
+                    last_exc = exc
+                    continue
+            if llm_resp is None:
+                provider_error = f"{type(last_exc).__name__}: {last_exc}" if last_exc else "All providers failed."
                 had_error = True
                 break
 

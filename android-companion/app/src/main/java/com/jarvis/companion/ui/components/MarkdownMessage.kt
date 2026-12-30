@@ -35,7 +35,12 @@ import com.jarvis.companion.data.parseMarkdownSegments
  */
 @Composable
 fun MarkdownMessage(content: String, modifier: Modifier = Modifier) {
-    val segments = remember(content) { parseMarkdownSegments(content) }
+    val cleanedContent = remember(content) {
+        content
+            .replace(Regex("!\\[[^\\]]*]\\(https?://image\\.pollinations\\.ai/[^)]*\\)", RegexOption.IGNORE_CASE), "")
+            .trim()
+    }
+    val segments = remember(cleanedContent) { parseMarkdownSegments(cleanedContent) }
     val clipboard = LocalClipboardManager.current
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -72,17 +77,24 @@ fun MarkdownMessage(content: String, modifier: Modifier = Modifier) {
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                IconButton(
-                                    onClick = {
-                                        clipboard.setText(AnnotatedString(seg.code))
-                                        copied = true
-                                    }
-                                ) {
-                                    Icon(
-                                        imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
-                                        contentDescription = "Copy code",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = if (copied) "Copied" else "Copy",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    IconButton(
+                                        onClick = {
+                                            clipboard.setText(AnnotatedString(seg.code))
+                                            copied = true
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                                            contentDescription = "Copy code",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
                             }
                             Text(

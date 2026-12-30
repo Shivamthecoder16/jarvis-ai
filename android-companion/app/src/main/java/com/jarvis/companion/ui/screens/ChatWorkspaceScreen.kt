@@ -53,6 +53,8 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -155,6 +157,8 @@ fun ChatWorkspaceScreen(
     onStopStreaming: () -> Unit = {},
     onRegenerateLast: () -> Unit = {},
     onDecideApproval: (approvalId: String, approve: Boolean, isHighRisk: Boolean) -> Unit = { _, _, _ -> },
+    onReadAloud: (String) -> Unit = {},
+    onStopReadAloud: () -> Unit = {},
     userName: String? = null,
     reduceMotion: Boolean = false
 ) {
@@ -545,6 +549,64 @@ fun ChatWorkspaceScreen(
                                                     }
                                                 }
                                             }
+                                            // Perplexity-style clickable source chips (from web_research or markdown links)
+                                            val displaySources = remember(msg.sources, msg.content) {
+                                                val seen = mutableSetOf<String>()
+                                                val merged = mutableListOf<SourceChip>()
+                                                msg.sources.forEach { s ->
+                                                    if (s.url.startsWith("http") && seen.add(s.url)) merged.add(s)
+                                                }
+                                                Regex("(?<!!)\\[([^\\]]{2,60})]\\((https?://[^\\s)]+)\\)").findAll(msg.content).forEach { m ->
+                                                    val u = m.groupValues[2]
+                                                    if (!u.contains("image.pollinations.ai", ignoreCase = true) && seen.add(u)) {
+                                                        merged.add(SourceChip(m.groupValues[1], u))
+                                                    }
+                                                }
+                                                merged.take(6)
+                                            }
+                                            if (displaySources.isNotEmpty()) {
+                                                Spacer(modifier = Modifier.height(8.dp))
+                                                FlowRow(
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    displaySources.forEach { src ->
+                                                        Row(
+                                                            modifier = Modifier
+                                                                .clip(RoundedCornerShape(999.dp))
+                                                                .background(Color.White.copy(alpha = 0.08f))
+                                                                .border(1.dp, JarvisCyan.copy(alpha = 0.30f), RoundedCornerShape(999.dp))
+                                                                .clickable {
+                                                                    runCatching {
+                                                                        val intent = android.content.Intent(
+                                                                            android.content.Intent.ACTION_VIEW,
+                                                                            android.net.Uri.parse(src.url)
+                                                                        )
+                                                                        context.startActivity(intent)
+                                                                    }
+                                                                }
+                                                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                        ) {
+                                                            Icon(
+                                                                Icons.Rounded.OpenInNew,
+                                                                contentDescription = null,
+                                                                tint = JarvisCyan,
+                                                                modifier = Modifier.size(12.dp)
+                                                            )
+                                                            Text(
+                                                                text = src.title,
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = Color.White.copy(alpha = 0.88f),
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                                modifier = Modifier.widthIn(max = 150.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
                                             Spacer(modifier = Modifier.height(6.dp))
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -577,6 +639,17 @@ fun ChatWorkspaceScreen(
                                                             modifier = Modifier.size(16.dp)
                                                         )
                                                     }
+                                                }
+                                                IconButton(
+                                                    onClick = { onReadAloud(msg.content) },
+                                                    modifier = Modifier.size(28.dp)
+                                                ) {
+                                                    Icon(
+                                                        Icons.Rounded.VolumeUp,
+                                                        contentDescription = "Read aloud",
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(15.dp)
+                                                    )
                                                 }
                                                 IconButton(
                                                     onClick = { clipboard.setText(AnnotatedString(msg.content)) },

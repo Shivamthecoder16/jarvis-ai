@@ -506,3 +506,60 @@ def resolve_provider(settings: Settings, requested: str | None = None) -> AIProv
     if choice == "ollama" and settings.has_ollama_model():
         return OllamaProvider(settings.ollama_base_url, settings.ollama_model, timeout=max(timeout, 45.0))
     return DemoProvider()
+
+
+def build_fallback_chain(settings: Settings, primary: AIProvider) -> list[AIProvider]:
+    """Return an ordered list of free-tier LLM providers to try if the primary hits 429/5xx/timeout."""
+    import os
+
+    chain: list[AIProvider] = [primary]
+    if primary.is_simulated:
+        return chain
+    seen: set[tuple[str, str]] = {(primary.name, getattr(primary, "model", ""))}
+    timeout = settings.llm_timeout_seconds
+
+    def _add(p: AIProvider) -> None:
+        key = (p.name, getattr(p, "model", ""))
+        if key not in seen:
+            seen.add(key)
+            chain.append(p)
+
+    # 1. Groq free tier (ultra-fast Llama 3.3 70B)
+    groq_key = (os.getenv("GROQ_API_KEY") or "").strip()
+    if groq_key:
+        p = OpenAIProvider(
+            api_key=groq_key,
+            model=(os.getenv("GROQ_MODEL") or "llama-3.3-70b-versatile").strip(),
+            base_url="https://api.groq.com/openai/v1",
+            timeout=timeout,
+        )
+        p.name = "groq"
+        _add(p)
+
+    # 2. OpenRouter free models
+    or_key = (os.getenv("OPENROUTER_API_KEY") or "").strip()
+    if or_key:
+        p = OpenAIProvider(
+            api_key=or_key,
+            model=(os.getenv("OPENROUTER_MODEL") or "meta-llama/llama-3.3-70b-instruct:free").strip(),
+            base_url="https://openrouter.ai/api/v1",
+            timeout=timeout,
+        )
+        p.name = "openrouter"
+        _add(p)
+
+    # 3. Cloudflare Workers AI OpenAI-compatible free tier (already configured for images!)
+    cf_acc = (os.getenv("CLOUDFLARE_ACCOUNT_ID") or "").strip()
+    cf_tok = (os.getenv("CLOUDFLARE_API_TOKEN") or "").strip()
+    if cf_acc and cf_tok:
+        p = OpenAIProvider(
+            api_key=cf_tok,
+            model=(os.getenv("CLOUDFLARE_LLM_MODEL") or "@cf/meta/llama-3.3-70b-instruct-fp8-fast").strip(),
+            base_url=f"https://api.cloudflare.com/client/v4/accounts/{cf_acc}/ai/v1",
+            timeout=timeout,
+        )
+        p.name = "cloudflare"
+        _add(p)
+
+    return chain
+

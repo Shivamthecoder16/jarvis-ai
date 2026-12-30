@@ -854,6 +854,8 @@ fun JarvisCompanionApp() {
                                     var pendingApprovalId: String? = null
                                     var pendingApprovalSummary: String? = null
                                     var pendingApprovalRisk: String? = null
+                                    var pendingSources: List<com.jarvis.companion.ui.screens.SourceChip> = emptyList()
+                                    var triggeredImageAction: Triple<String, Boolean, String>? = null
                                     api.streamChat(
                                         serverUrl = activeServerUrl,
                                         message = cleanText,
@@ -880,8 +882,57 @@ fun JarvisCompanionApp() {
                                             pendingApprovalId = aId
                                             pendingApprovalSummary = summary
                                             pendingApprovalRisk = risk
+                                        },
+                                        onImageAction = { prompt, editLast, ratio ->
+                                            triggeredImageAction = Triple(prompt, editLast, ratio)
+                                        },
+                                        onSources = { chips ->
+                                            pendingSources = chips
                                         }
                                     ).onSuccess { reply ->
+                                        val imgAct = triggeredImageAction
+                                        if (imgAct != null) {
+                                            val (imgPrompt, editLast, imgRatio) = imgAct
+                                            val useEdit = editLast && lastAttachedImageBase64 != null
+                                            streamingStatus = if (useEdit) "Editing image..." else "Generating image..."
+                                            api.generateImage(
+                                                serverUrl = activeServerUrl,
+                                                prompt = imgPrompt,
+                                                aspectRatio = imgRatio,
+                                                geminiApiKey = geminiKey,
+                                                inputImageBase64 = if (useEdit) lastAttachedImageBase64 else null,
+                                                inputImageMime = if (useEdit) (lastAttachedImageMime ?: "image/png") else "image/png"
+                                            ).onSuccess { imgRes ->
+                                                if (imgRes.ok && !imgRes.imageBase64.isNullOrBlank()) {
+                                                    lastAttachedImageBase64 = imgRes.imageBase64
+                                                    lastAttachedImageMime = imgRes.mimeType ?: "image/png"
+                                                    lastGeneratedImagePrompt = imgPrompt
+                                                }
+                                                chatMessages = chatMessages + AgentChatEntry(
+                                                    role = "assistant",
+                                                    content = imgRes.message,
+                                                    mode = if (imgRes.ok) (imgRes.model ?: "image") else "info",
+                                                    imageBase64 = imgRes.imageBase64,
+                                                    imageMimeType = imgRes.mimeType
+                                                )
+                                                if (convId.startsWith("local_")) {
+                                                    val safeForPrefs = chatMessages.map {
+                                                        if (it.imageBase64 != null) it.copy(imageBase64 = null, imageMimeType = null) else it
+                                                    }
+                                                    localConvStore.saveMessages(convId, safeForPrefs, modelId)
+                                                    refreshConversations()
+                                                }
+                                            }.onFailure { err ->
+                                                if (err !is kotlinx.coroutines.CancellationException) {
+                                                    chatMessages = chatMessages + AgentChatEntry(
+                                                        role = "assistant",
+                                                        content = err.message ?: "Image generation failed.",
+                                                        mode = "info"
+                                                    )
+                                                }
+                                            }
+                                            return@onSuccess
+                                        }
                                         val finalReply = if (localExecNotes.isNotEmpty()) {
                                             localExecNotes.joinToString("\n")
                                         } else {
@@ -893,7 +944,8 @@ fun JarvisCompanionApp() {
                                             mode = resolvedMode,
                                             pendingApprovalId = pendingApprovalId,
                                             pendingApprovalSummary = pendingApprovalSummary,
-                                            pendingApprovalRisk = pendingApprovalRisk
+                                            pendingApprovalRisk = pendingApprovalRisk,
+                                            sources = pendingSources
                                         )
                                         if (autoSpeak && finalReply.isNotBlank()) {
                                             ttsHelper.speak(finalReply)
@@ -925,6 +977,13 @@ fun JarvisCompanionApp() {
                             streamingText = ""
                             streamingStatus = null
                             isStreaming = false
+                        },
+                        onReadAloud = { text ->
+                            val clean = text.replace(Regex("!\\[[^\\]]*]\\([^)]*\\)"), "").take(2500)
+                            if (clean.isNotBlank()) ttsHelper.speak(clean)
+                        },
+                        onStopReadAloud = {
+                            ttsHelper.stop()
                         },
                         onDecideApproval = { approvalId, approve, isHighRisk ->
                             scope.launch {

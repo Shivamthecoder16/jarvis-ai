@@ -697,12 +697,54 @@ def create_app(app_settings: Settings | None = None, db_path: str | None = None)
                 return found
             for la in _collect_local_actions(result):
                 yield f"data: {_json.dumps({'type': 'device_action', 'action': la})}\n\n"
+            # Forward native LLM image_action calls so Android generates/edits the real image
+            seen_img: set[str] = set()
+            def _collect_image_actions(obj: Any) -> list[dict[str, Any]]:
+                found: list[dict[str, Any]] = []
+                if isinstance(obj, dict):
+                    ia = obj.get("image_action")
+                    if isinstance(ia, dict) and ia.get("prompt"):
+                        key = str(ia.get("prompt"))
+                        if key not in seen_img:
+                            seen_img.add(key)
+                            found.append(ia)
+                    for v in obj.values():
+                        found.extend(_collect_image_actions(v))
+                elif isinstance(obj, list):
+                    for item in obj:
+                        found.extend(_collect_image_actions(item))
+                return found
+            for ia in _collect_image_actions(result):
+                yield f"data: {_json.dumps({'type': 'image_action', 'action': ia})}\n\n"
+            # Collect clickable source chips from web_research tool results
+            collected_sources: list[dict[str, str]] = []
+            seen_urls: set[str] = set()
+            def _collect_sources(obj: Any) -> None:
+                if isinstance(obj, dict):
+                    for s_key in ("sources", "results"):
+                        arr = obj.get(s_key)
+                        if isinstance(arr, list):
+                            for item in arr:
+                                if isinstance(item, dict):
+                                    url = str(item.get("url") or item.get("link") or "").strip()
+                                    if url.startswith(("http://", "https://")) and url not in seen_urls:
+                                        seen_urls.add(url)
+                                        title = str(item.get("title") or item.get("name") or url).strip()[:80]
+                                        collected_sources.append({"title": title, "url": url})
+                    for v in obj.values():
+                        _collect_sources(v)
+                elif isinstance(obj, list):
+                    for item in obj:
+                        _collect_sources(item)
+            _collect_sources(result)
+            if collected_sources:
+                yield f"data: {_json.dumps({'type': 'sources', 'sources': collected_sources[:8]})}\n\n"
             msg_obj = result.get("message") or {}
             reply = str(msg_obj.get("content") or result.get("reply") or "").strip()
             if reply:
                 for i in range(0, len(reply), 48):
                     yield f"data: {_json.dumps({'type': 'token', 'delta': reply[i:i+48]})}\n\n"
-            result_with_reply = {**result, "reply": reply}
+            result_with_reply = {**result, "reply": reply, "sources": collected_sources[:8]}
             yield f"data: {_json.dumps({'type': 'done', 'result': result_with_reply})}\n\n"
 
         return StreamingResponse(_events(), media_type="text/event-stream")

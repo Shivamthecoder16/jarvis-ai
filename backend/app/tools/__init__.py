@@ -271,6 +271,45 @@ def build_default_registry(
         )
     )
 
+    def _generate_image_tool(args: dict[str, Any]) -> dict[str, Any]:
+        prompt = str(args.get("prompt") or "").strip()
+        if not prompt:
+            return {"ok": False, "error": "Please provide a description of the image to generate."}
+        edit_last = bool(args.get("edit_last_image", False))
+        ratio = str(args.get("aspect_ratio") or "1:1").strip()
+        if ratio not in ("1:1", "16:9", "9:16", "4:3", "3:4"):
+            ratio = "1:1"
+        return {
+            "ok": True,
+            "image_action": {
+                "prompt": prompt[:500],
+                "edit_last_image": edit_last,
+                "aspect_ratio": ratio,
+            },
+            "message": f"Image generation triggered on device for: {prompt[:120]}",
+        }
+
+    registry.register(
+        ToolDefinition(
+            name="generate_image",
+            category="Media",
+            description=(
+                "Generate or edit a real AI image on the user's screen (Cloudflare FLUX.2). "
+                "Use whenever the user asks to create, draw, generate, edit, regenerate, or improve an image "
+                "in any language (including 'now generate', 'make it realistic', 'photo banao', etc.). "
+                "Never output fake markdown image links."
+            ),
+            risk_level="LOW",
+            parameters={
+                "prompt": {"type": "string", "required": True, "description": "Detailed photorealistic prompt describing the final image."},
+                "edit_last_image": {"type": "boolean", "required": False, "description": "True if modifying/improving the most recent image in the chat."},
+                "aspect_ratio": {"type": "string", "required": False, "description": "1:1, 16:9, 9:16, 4:3, or 3:4"},
+            },
+            handler=_generate_image_tool,
+            tags=["media", "image", "generation"],
+        )
+    )
+
     if device_manager is not None:
         import uuid as _uuid
         from app.agent.safety_policy import SafetyPolicy

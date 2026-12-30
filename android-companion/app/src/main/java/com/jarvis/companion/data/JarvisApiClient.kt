@@ -358,7 +358,9 @@ class JarvisApiClient(
         onDelta: (String) -> Unit = {},
         onModeResolved: (String) -> Unit = {},
         onDeviceAction: (commandId: String, type: String, payload: JSONObject) -> Unit = { _, _, _ -> },
-        onPendingApproval: (approvalId: String, summary: String, riskLevel: String) -> Unit = { _, _, _ -> }
+        onPendingApproval: (approvalId: String, summary: String, riskLevel: String) -> Unit = { _, _, _ -> },
+        onImageAction: (prompt: String, editLastImage: Boolean, aspectRatio: String) -> Unit = { _, _, _ -> },
+        onSources: (List<com.jarvis.companion.ui.screens.SourceChip>) -> Unit = {}
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val base = normalizeHttpsUrl(serverUrl)
@@ -406,6 +408,31 @@ class JarvisApiClient(
                                             val cmdId = act.optString("command_id", "")
                                             val actPayload = act.optJSONObject("payload") ?: JSONObject()
                                             onDeviceAction(cmdId, actType, actPayload)
+                                        }
+                                    }
+                                    "image_action" -> {
+                                        val act = ev.optJSONObject("action")
+                                        val imgPrompt = act?.optString("prompt", "").orEmpty().trim()
+                                        if (imgPrompt.isNotBlank()) {
+                                            val editLast = act?.optBoolean("edit_last_image", false) ?: false
+                                            val ratio = act?.optString("aspect_ratio", "1:1").orEmpty().ifBlank { "1:1" }
+                                            onImageAction(imgPrompt, editLast, ratio)
+                                        }
+                                    }
+                                    "sources" -> {
+                                        val arr = ev.optJSONArray("sources")
+                                        if (arr != null && arr.length() > 0) {
+                                            val parsed = buildList {
+                                                for (i in 0 until arr.length()) {
+                                                    val obj = arr.optJSONObject(i) ?: continue
+                                                    val url = obj.optString("url", "").trim()
+                                                    if (url.startsWith("http://") || url.startsWith("https://")) {
+                                                        val title = obj.optString("title", "").trim().ifBlank { url }
+                                                        add(com.jarvis.companion.ui.screens.SourceChip(title, url))
+                                                    }
+                                                }
+                                            }
+                                            if (parsed.isNotEmpty()) onSources(parsed)
                                         }
                                     }
                                     "token" -> {
