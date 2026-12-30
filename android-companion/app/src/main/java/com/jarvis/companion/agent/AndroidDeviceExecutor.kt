@@ -479,51 +479,6 @@ class AndroidDeviceExecutor(private val context: Context) {
             }.getOrElse { result(cmdId, "media_control", false, "Media", "", "Could not go to previous track.", error = it.message) }
         }
 
-        // Calendar event creation draft (never modifies silently)
-        val calMatch = Regex("^(?:add|create|schedule)\\s+(?:a\\s+)?(?:calendar\\s+)?event\\s+(?:called\\s+|for\\s+)?(.+)$").find(low)
-        if (calMatch != null) {
-            val title = calMatch.groupValues[1].trim().ifBlank { "JARVIS Event" }
-            return runCatching {
-                val startMs = System.currentTimeMillis() + 3600_000L
-                val intent = Intent(Intent.ACTION_INSERT).apply {
-                    data = android.provider.CalendarContract.Events.CONTENT_URI
-                    putExtra(android.provider.CalendarContract.Events.TITLE, title)
-                    putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, startMs)
-                    putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, startMs + 3600_000L)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(intent)
-                result(cmdId, "calendar_draft", true, "Calendar", "", "Opened Calendar draft for \"$title\".")
-            }.getOrElse { result(cmdId, "calendar_draft", false, "Calendar", "", "Could not open Calendar.", error = it.message) }
-        }
-
-        // WhatsApp draft intent (opens composer for user review, never auto-sends)
-        val waMatch = Regex("^(?:whatsapp|send whatsapp(?: message)?(?: saying)?|message on whatsapp)\\s+(.+)$").find(low)
-        if (waMatch != null) {
-            val body = waMatch.groupValues[1].trim()
-            return runCatching {
-                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/?text=${Uri.encode(body)}")).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(intent)
-                result(cmdId, "whatsapp_draft", true, "WhatsApp", "com.whatsapp", "Opened WhatsApp message draft.")
-            }.getOrElse { result(cmdId, "whatsapp_draft", false, "WhatsApp", "", "Could not open WhatsApp.", error = it.message) }
-        }
-
-        // SMS draft intent (opens SMS app for user review, never auto-sends)
-        val smsMatch = Regex("^(?:send sms|text message|draft sms)\\s+(.+)$").find(low)
-        if (smsMatch != null) {
-            val body = smsMatch.groupValues[1].trim()
-            return runCatching {
-                val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:")).apply {
-                    putExtra("sms_body", body)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(intent)
-                result(cmdId, "sms_draft", true, "Messages", "", "Opened SMS message draft.")
-            }.getOrElse { result(cmdId, "sms_draft", false, "Messages", "", "Could not open Messages.", error = it.message) }
-        }
-
         // Set Alarm: "set alarm for 7:30 am" / "set an alarm at 6 pm"
         val alarmMatch = Regex("^(?:set|create)\\s+(?:an?\\s+)?alarm\\s+(?:for|at)\\s+(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?(?:\\s+(?:called|labeled|for)\\s+(.+))?$").find(low)
         if (alarmMatch != null) {
