@@ -247,41 +247,60 @@ class GeminiProvider(AIProvider):
         system_prompt: str = "",
     ) -> LLMResponse:
         contents: list[dict[str, Any]] = []
+        last_tool_turn_signed = True
         for msg in messages:
             role = msg.get("role", "user")
             if role == "tool":
-                try:
-                    resp_obj = json.loads(msg.get("content", "{}"))
-                except json.JSONDecodeError:
-                    resp_obj = {"output": msg.get("content", "")}
-                if not isinstance(resp_obj, dict):
-                    resp_obj = {"output": resp_obj}
-                contents.append(
-                    {
-                        "role": "user",
-                        "parts": [
-                            {
-                                "functionResponse": {
-                                    "name": msg.get("name", "tool"),
-                                    "response": resp_obj,
+                if last_tool_turn_signed:
+                    try:
+                        resp_obj = json.loads(msg.get("content", "{}"))
+                    except json.JSONDecodeError:
+                        resp_obj = {"output": msg.get("content", "")}
+                    if not isinstance(resp_obj, dict):
+                        resp_obj = {"output": resp_obj}
+                    contents.append(
+                        {
+                            "role": "user",
+                            "parts": [
+                                {
+                                    "functionResponse": {
+                                        "name": msg.get("name", "tool"),
+                                        "response": resp_obj,
+                                    }
                                 }
-                            }
-                        ],
-                    }
-                )
+                            ],
+                        }
+                    )
+                else:
+                    contents.append(
+                        {
+                            "role": "user",
+                            "parts": [{"text": f"[Tool {msg.get('name', 'tool')} result]: {str(msg.get('content', ''))[:3000]}"}],
+                        }
+                    )
             elif role == "assistant" and msg.get("tool_calls"):
-                parts: list[dict[str, Any]] = []
-                if msg.get("content"):
-                    parts.append({"text": msg["content"]})
-                for tc in msg["tool_calls"]:
-                    fc_part: dict[str, Any] = {
-                        "functionCall": {"name": tc["name"], "args": tc.get("arguments", {})}
-                    }
-                    if tc.get("thought_signature"):
-                        fc_part["thoughtSignature"] = tc["thought_signature"]
-                    parts.append(fc_part)
-                contents.append({"role": "model", "parts": parts})
+                all_signed = all(bool(tc.get("thought_signature")) for tc in msg["tool_calls"])
+                last_tool_turn_signed = all_signed
+                if all_signed:
+                    parts: list[dict[str, Any]] = []
+                    if msg.get("content"):
+                        parts.append({"text": msg["content"]})
+                    for tc in msg["tool_calls"]:
+                        fc_part: dict[str, Any] = {
+                            "functionCall": {"name": tc["name"], "args": tc.get("arguments", {})},
+                            "thoughtSignature": tc["thought_signature"],
+                        }
+                        parts.append(fc_part)
+                    contents.append({"role": "model", "parts": parts})
+                else:
+                    # Tool call came from a non-Gemini fallback provider without a Gemini thoughtSignature;
+                    # flatten safely to text so Gemini never rejects with HTTP 400 missing thought_signature.
+                    summary = "; ".join(f"{tc['name']}({json.dumps(tc.get('arguments', {}))[:180]})" for tc in msg["tool_calls"])
+                    txt = (msg.get("content") or "").strip()
+                    combined = f"{txt}\n[Tool call: {summary}]".strip() if txt else f"[Tool call: {summary}]"
+                    contents.append({"role": "model", "parts": [{"text": combined}]})
             else:
+                last_tool_turn_signed = True
                 g_role = "model" if role == "assistant" else "user"
                 contents.append({"role": g_role, "parts": [{"text": msg.get("content", "")}]})
 

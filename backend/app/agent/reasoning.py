@@ -165,13 +165,18 @@ class ReasoningEngine:
         for _turn in range(max_steps):
             llm_resp = None
             last_exc: Exception | None = None
+            # Only switch across providers when not stuck mid-tool-loop; if switching, cap fallback timeout fast
             candidates = [active_provider] + [p for p in fallback_chain if p is not active_provider]
             for cand in candidates:
                 try:
                     cand_tools = self.executor.registry.export_tools_for_provider(cand.name)
+                    if cand is not active_provider and hasattr(cand, "timeout"):
+                        cand.timeout = min(float(getattr(cand, "timeout", 20.0)), 18.0)
+                    # If falling back after a tool was already executed, skip passing tool schemas to avoid 400 Bad input
+                    use_tools = None if (_turn > 0 and cand is not active_provider) else cand_tools
                     llm_resp = cand.generate(
                         messages=llm_messages,
-                        tools=cand_tools,
+                        tools=use_tools,
                         system_prompt=system_prompt,
                     )
                     if cand is not active_provider:
