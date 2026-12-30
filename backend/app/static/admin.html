@@ -364,19 +364,36 @@
 
   async function renderUsers(c) {
     const d = await api("/api/admin/users");
-    const rows = (d.users || []).map((u) => `
+    const roleOptions = ["user", "tester", "manager"];
+    const rows = (d.users || []).map((u) => {
+      const curRole = (u.role || "user").toLowerCase();
+      const roleCell = curRole === "admin"
+        ? pill("admin", "ok")
+        : `<select class="btn btn-sm btn-ghost" data-role-uid="${esc(u.id)}" style="background:rgba(15,23,42,0.85);color:#fff;border:1px solid rgba(255,255,255,0.16);border-radius:8px;padding:4px 8px;cursor:pointer;">
+            ${roleOptions.map((r) => `<option value="${r}" ${curRole === r ? "selected" : ""}>${r}</option>`).join("")}
+          </select>`;
+      return `
       <tr>
         <td>${esc(u.email)}</td>
         <td>${esc(u.display_name || "—")}</td>
-        <td>${pill(u.role, u.role === "admin" ? "ok" : "")}</td>
+        <td>${roleCell}</td>
         <td>${pill(u.status, statusKind(u.status))}</td>
         <td style="color:var(--muted);">${esc((u.created_at || "").slice(0,10))}</td>
-        <td>${u.role !== "admin" ? `<button class="btn btn-sm ${u.status === 'active' ? 'btn-danger' : 'btn-ghost'}" data-uid="${esc(u.id)}" data-next="${u.status === 'active' ? 'suspended' : 'active'}">${u.status === 'active' ? 'Suspend' : 'Activate'}</button>` : "—"}</td>
-      </tr>`).join("");
-    c.innerHTML = `<div class="glass panel"><div class="panel-head"><h3>Registered Accounts (${(d.users||[]).length})</h3></div>
+        <td>${curRole !== "admin" ? `<button class="btn btn-sm ${u.status === 'active' ? 'btn-danger' : 'btn-ghost'}" data-uid="${esc(u.id)}" data-next="${u.status === 'active' ? 'suspended' : 'active'}">${u.status === 'active' ? 'Suspend' : 'Activate'}</button>` : "—"}</td>
+      </tr>`;
+    }).join("");
+    c.innerHTML = `<div class="glass panel"><div class="panel-head"><h3>Registered Accounts (${(d.users||[]).length})</h3><span style="color:var(--muted);font-size:12px;">Assignable roles: user, tester, manager (admin locked)</span></div>
       ${rows ? `<div class="table-wrap"><table><thead><tr><th>Email</th><th>Name</th><th>Role</th><th>Status</th><th>Joined</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty">No registered users yet.</div>`}</div>`;
     c.querySelectorAll("button[data-uid]").forEach((b) => b.addEventListener("click", async () => {
       await api(`/api/admin/users/${b.dataset.uid}/status`, { method: "PATCH", body: JSON.stringify({ status: b.dataset.next }) });
+      renderUsers(c);
+    }));
+    c.querySelectorAll("select[data-role-uid]").forEach((sel) => sel.addEventListener("change", async () => {
+      try {
+        await api(`/api/admin/users/${sel.dataset.roleUid}/role`, { method: "PATCH", body: JSON.stringify({ role: sel.value }) });
+      } catch (err) {
+        alert(err.message || "Could not update role.");
+      }
       renderUsers(c);
     }));
   }

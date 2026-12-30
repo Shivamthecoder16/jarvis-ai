@@ -209,6 +209,33 @@ class AdminService:
         )
         return {"ok": True, "user_id": target_user_id, "status": status}
 
+    def set_user_role(self, admin_id: str, target_user_id: str, role: str) -> dict[str, Any]:
+        allowed_roles = ("user", "tester", "manager")
+        clean_role = (role or "").strip().lower()
+        if clean_role == "admin":
+            raise ValueError("Nobody can be promoted to admin. Allowed roles: user, tester, manager.")
+        if clean_role not in allowed_roles:
+            raise ValueError("Role must be one of: user, tester, manager.")
+        now = utc_now_iso()
+        with self.db.connect() as conn:
+            row = conn.execute("SELECT id, email, role FROM users WHERE id = ?", (target_user_id,)).fetchone()
+            if not row:
+                raise KeyError("User not found.")
+            current_role = str(row["role"] or "user").strip().lower()
+            if current_role == "admin":
+                raise ValueError("Admin account role cannot be modified.")
+            conn.execute("UPDATE users SET role = ?, updated_at = ? WHERE id = ?", (clean_role, now, target_user_id))
+        self.multi_user.log_activity(
+            owner_user_id=admin_id,
+            actor_type="admin",
+            actor_id=admin_id,
+            action=f"admin.user.role.{clean_role}",
+            resource_type="user",
+            resource_id=target_user_id,
+            metadata={"previous_role": current_role, "new_role": clean_role},
+        )
+        return {"ok": True, "user_id": target_user_id, "role": clean_role}
+
     def list_devices(self) -> list[dict[str, Any]]:
         online_set = set()
         if self.device_manager is not None and hasattr(self.device_manager, "hub"):
@@ -689,6 +716,16 @@ def build_admin_router(admin_service: AdminService, multi_user: MultiUserService
         admin = _require_admin(authorization)
         try:
             return admin_service.set_user_status(admin["id"], user_id, str(payload.get("status", "")).strip().lower())
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @router.patch("/users/{user_id}/role")
+    def update_user_role(user_id: str, payload: dict[str, Any], authorization: str | None = Header(default=None)) -> dict[str, Any]:
+        admin = _require_admin(authorization)
+        try:
+            return admin_service.set_user_role(admin["id"], user_id, str(payload.get("role", "")).strip().lower())
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except KeyError as exc:
