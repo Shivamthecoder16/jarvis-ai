@@ -453,6 +453,77 @@ class AndroidDeviceExecutor(private val context: Context) {
             return handleVolume(cmdId, android.media.AudioManager.ADJUST_UNMUTE, "Volume unmuted.")
         }
 
+        // Media playback controls (Play/Pause/Next/Previous)
+        if (low in setOf("pause music", "pause media", "stop music", "pause song", "resume music", "play music", "play pause")) {
+            return runCatching {
+                val am = context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+                am.dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
+                am.dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
+                result(cmdId, "media_control", true, "Media", "", "Toggled media playback.")
+            }.getOrElse { result(cmdId, "media_control", false, "Media", "", "Could not control media playback.", error = it.message) }
+        }
+        if (low in setOf("next song", "skip song", "next track", "skip track")) {
+            return runCatching {
+                val am = context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+                am.dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_MEDIA_NEXT))
+                am.dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_MEDIA_NEXT))
+                result(cmdId, "media_control", true, "Media", "", "Skipped to next track.")
+            }.getOrElse { result(cmdId, "media_control", false, "Media", "", "Could not skip track.", error = it.message) }
+        }
+        if (low in setOf("previous song", "prev song", "previous track", "last song")) {
+            return runCatching {
+                val am = context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+                am.dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS))
+                am.dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS))
+                result(cmdId, "media_control", true, "Media", "", "Returned to previous track.")
+            }.getOrElse { result(cmdId, "media_control", false, "Media", "", "Could not go to previous track.", error = it.message) }
+        }
+
+        // Calendar event creation draft (never modifies silently)
+        val calMatch = Regex("^(?:add|create|schedule)\\s+(?:a\\s+)?(?:calendar\\s+)?event\\s+(?:called\\s+|for\\s+)?(.+)$").find(low)
+        if (calMatch != null) {
+            val title = calMatch.groupValues[1].trim().ifBlank { "JARVIS Event" }
+            return runCatching {
+                val startMs = System.currentTimeMillis() + 3600_000L
+                val intent = Intent(Intent.ACTION_INSERT).apply {
+                    data = android.provider.CalendarContract.Events.CONTENT_URI
+                    putExtra(android.provider.CalendarContract.Events.TITLE, title)
+                    putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, startMs)
+                    putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, startMs + 3600_000L)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+                result(cmdId, "calendar_draft", true, "Calendar", "", "Opened Calendar draft for \"$title\".")
+            }.getOrElse { result(cmdId, "calendar_draft", false, "Calendar", "", "Could not open Calendar.", error = it.message) }
+        }
+
+        // WhatsApp draft intent (opens composer for user review, never auto-sends)
+        val waMatch = Regex("^(?:whatsapp|send whatsapp(?: message)?(?: saying)?|message on whatsapp)\\s+(.+)$").find(low)
+        if (waMatch != null) {
+            val body = waMatch.groupValues[1].trim()
+            return runCatching {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/?text=${Uri.encode(body)}")).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+                result(cmdId, "whatsapp_draft", true, "WhatsApp", "com.whatsapp", "Opened WhatsApp message draft.")
+            }.getOrElse { result(cmdId, "whatsapp_draft", false, "WhatsApp", "", "Could not open WhatsApp.", error = it.message) }
+        }
+
+        // SMS draft intent (opens SMS app for user review, never auto-sends)
+        val smsMatch = Regex("^(?:send sms|text message|draft sms)\\s+(.+)$").find(low)
+        if (smsMatch != null) {
+            val body = smsMatch.groupValues[1].trim()
+            return runCatching {
+                val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:")).apply {
+                    putExtra("sms_body", body)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+                result(cmdId, "sms_draft", true, "Messages", "", "Opened SMS message draft.")
+            }.getOrElse { result(cmdId, "sms_draft", false, "Messages", "", "Could not open Messages.", error = it.message) }
+        }
+
         // Set Alarm: "set alarm for 7:30 am" / "set an alarm at 6 pm"
         val alarmMatch = Regex("^(?:set|create)\\s+(?:an?\\s+)?alarm\\s+(?:for|at)\\s+(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?(?:\\s+(?:called|labeled|for)\\s+(.+))?$").find(low)
         if (alarmMatch != null) {

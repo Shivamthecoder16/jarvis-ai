@@ -117,7 +117,7 @@ private enum class SubRoute {
 }
 
 @Composable
-fun JarvisCompanionApp() {
+fun JarvisCompanionApp(initialSharedText: String? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val storage = remember { SecureStorage(context) }
@@ -985,6 +985,7 @@ fun JarvisCompanionApp() {
                         onStopReadAloud = {
                             ttsHelper.stop()
                         },
+                        initialSharedText = initialSharedText,
                         onDecideApproval = { approvalId, approve, isHighRisk ->
                             scope.launch {
                                 api.decideApproval(

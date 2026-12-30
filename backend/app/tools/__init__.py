@@ -310,6 +310,59 @@ def build_default_registry(
         )
     )
 
+    from app.tools.power_tools import analyze_csv_data, deep_research, get_weather, summarize_url
+
+    registry.register(
+        ToolDefinition(
+            name="get_weather",
+            category="Utilities",
+            description="Get live weather and today's forecast for any city using Open-Meteo (free, no API key).",
+            risk_level="LOW",
+            parameters={"city": {"type": "string", "required": True, "description": "City name, e.g. Mumbai, Delhi, London"}},
+            handler=lambda args: get_weather(str(args.get("city", ""))),
+            tags=["weather", "live", "read-only"],
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="summarize_url",
+            category="Research",
+            description="Fetch a public webpage or YouTube link safely and extract readable text/title for summarization.",
+            risk_level="LOW",
+            parameters={"url": {"type": "string", "required": True, "description": "Full http or https URL"}},
+            handler=lambda args: summarize_url(str(args.get("url", ""))),
+            tags=["web", "youtube", "summary", "read-only"],
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="deep_research",
+            category="Research",
+            description="Run multi-source web research returning ranked sources and snippets for detailed cited reports using [1], [2].",
+            risk_level="LOW",
+            parameters={"query": {"type": "string", "required": True}},
+            handler=lambda args: deep_research(str(args.get("query", ""))),
+            tags=["research", "citations", "read-only"],
+        )
+    )
+
+    registry.register(
+        ToolDefinition(
+            name="analyze_csv_data",
+            category="Files",
+            description="Analyze CSV spreadsheet content and compute row/column statistics (min, max, avg, sum, missing, top values).",
+            risk_level="LOW",
+            parameters={
+                "filename": {"type": "string", "required": True},
+                "content": {"type": "string", "required": True},
+            },
+            handler=lambda args: analyze_csv_data(str(args.get("filename", "data.csv")), str(args.get("content", ""))),
+            tags=["csv", "data", "analysis", "read-only"],
+        )
+    )
+
     if device_manager is not None:
         import uuid as _uuid
         from app.agent.safety_policy import SafetyPolicy

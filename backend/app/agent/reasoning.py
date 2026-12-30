@@ -114,6 +114,10 @@ class ReasoningEngine:
             "(including 'now generate', 'generate', 'make it realistic', 'looks like cartoon', 'photo banao', etc.), "
             "CALL the 'generate_image' tool immediately with a detailed photorealistic prompt. "
             "NEVER print fake markdown image links like ![...](https://image.pollinations.ai/...) or pretend an image is generating in text.\n"
+            "9. Use 'get_weather' for weather questions, 'summarize_url' when the user pastes a webpage/YouTube link, "
+            "'deep_research' for thorough multi-source research (citing sources inline as [1], [2]), and "
+            "'analyze_csv_data' for spreadsheet/CSV data. For interactive UI mockups, charts, or diagrams, "
+            "output a self-contained ```html or ```svg fenced code block so the app can render a live preview artifact.\n"
             f"\nPersistent User Memory Context:\n{memory_ctx}"
         )
 

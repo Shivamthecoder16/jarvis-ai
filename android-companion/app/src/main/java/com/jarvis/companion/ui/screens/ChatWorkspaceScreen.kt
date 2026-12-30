@@ -54,6 +54,8 @@ import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -159,14 +161,25 @@ fun ChatWorkspaceScreen(
     onDecideApproval: (approvalId: String, approve: Boolean, isHighRisk: Boolean) -> Unit = { _, _, _ -> },
     onReadAloud: (String) -> Unit = {},
     onStopReadAloud: () -> Unit = {},
+    initialSharedText: String? = null,
     userName: String? = null,
     reduceMotion: Boolean = false
 ) {
     var input by remember { mutableStateOf("") }
+    var speakingIndex by remember { mutableStateOf<Int?>(null) }
     var showModelSheet by remember { mutableStateOf(false) }
     var showAttachSheet by remember { mutableStateOf(false) }
     var voiceLoopActive by remember { mutableStateOf(false) }
     var wasStreaming by remember { mutableStateOf(false) }
+    LaunchedEffect(initialSharedText) {
+        if (!initialSharedText.isNullOrBlank()) {
+            input = if (initialSharedText.startsWith("http://") || initialSharedText.startsWith("https://")) {
+                "Summarize this link: $initialSharedText"
+            } else {
+                initialSharedText
+            }
+        }
+    }
     val listState = rememberLazyListState()
     val context = androidx.compose.ui.platform.LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -269,7 +282,11 @@ fun ChatWorkspaceScreen(
     LaunchedEffect(messages.size, streamingText.length) {
         val total = messages.size + if (streamingText.isNotEmpty()) 1 else 0
         if (total > 0) {
-            listState.animateScrollToItem(total - 1)
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val nearBottom = messages.size <= 1 || lastVisible >= total - 3
+            if (nearBottom) {
+                listState.animateScrollToItem(total - 1)
+            }
         }
     }
 
@@ -640,15 +657,43 @@ fun ChatWorkspaceScreen(
                                                         )
                                                     }
                                                 }
+                                                val isThisSpeaking = speakingIndex == idx
                                                 IconButton(
-                                                    onClick = { onReadAloud(msg.content) },
+                                                    onClick = {
+                                                        if (isThisSpeaking) {
+                                                            onStopReadAloud()
+                                                            speakingIndex = null
+                                                        } else {
+                                                            onReadAloud(msg.content)
+                                                            speakingIndex = idx
+                                                        }
+                                                    },
                                                     modifier = Modifier.size(28.dp)
                                                 ) {
                                                     Icon(
-                                                        Icons.Rounded.VolumeUp,
-                                                        contentDescription = "Read aloud",
-                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        if (isThisSpeaking) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                                                        contentDescription = if (isThisSpeaking) "Stop reading" else "Read aloud",
+                                                        tint = if (isThisSpeaking) JarvisCyan else MaterialTheme.colorScheme.onSurfaceVariant,
                                                         modifier = Modifier.size(15.dp)
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = {
+                                                        runCatching {
+                                                            val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                                                type = "text/plain"
+                                                                putExtra(android.content.Intent.EXTRA_TEXT, msg.content)
+                                                            }
+                                                            context.startActivity(android.content.Intent.createChooser(shareIntent, "Share JARVIS response"))
+                                                        }
+                                                    },
+                                                    modifier = Modifier.size(28.dp)
+                                                ) {
+                                                    Icon(
+                                                        Icons.Rounded.Share,
+                                                        contentDescription = "Share response",
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(14.dp)
                                                     )
                                                 }
                                                 IconButton(
@@ -673,6 +718,37 @@ fun ChatWorkspaceScreen(
                                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                             modifier = Modifier.size(14.dp)
                                                         )
+                                                    }
+                                                }
+                                            }
+                                            if (idx == messages.lastIndex && !isStreaming && msg.imageBase64.isNullOrBlank()) {
+                                                val followUps = remember(msg.content) {
+                                                    when {
+                                                        msg.content.contains("```") -> listOf("Explain this code simply", "Optimize this code", "Write tests for it")
+                                                        msg.content.length > 350 -> listOf("Summarize in 3 bullets", "Give me examples", "Explain step by step")
+                                                        else -> listOf("Tell me more", "Give practical examples", "Compare alternatives")
+                                                    }
+                                                }
+                                                Spacer(modifier = Modifier.height(8.dp))
+                                                FlowRow(
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    followUps.forEach { q ->
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .clip(RoundedCornerShape(999.dp))
+                                                                .background(Color.White.copy(alpha = 0.06f))
+                                                                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
+                                                                .clickable { if (!isStreaming) onSendChat(q) }
+                                                                .padding(horizontal = 11.dp, vertical = 5.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = q,
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = Color.White.copy(alpha = 0.80f)
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
