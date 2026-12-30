@@ -22,6 +22,7 @@ from typing import Any
 from fastapi import APIRouter, Header, HTTPException, Request
 
 from app.database import Database, utc_now_iso
+from app.email_service import is_brevo_configured, send_otp_email
 
 
 def _sha256(val: str) -> str:
@@ -206,6 +207,94 @@ class MultiUserService:
         ]
 
     # --- Users & Sessions ---
+    def issue_otp_challenge(self, user_id: str, email: str, purpose: str = "login", ttl_minutes: int = 10) -> dict[str, Any]:
+        clean_purpose = "signup" if purpose == "signup" else "login"
+        db_purpose = f"otp_{clean_purpose}"
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        cid = f"otp_{uuid.uuid4().hex[:14]}"
+        now = datetime.now(timezone.utc)
+        expires = now + timedelta(minutes=ttl_minutes)
+        token_hash = _sha256(f"{cid}:{db_purpose}:{code}")
+        with self.db.connect() as conn:
+            # Invalidate any older unused OTP challenges for this user & purpose
+            conn.execute(
+                "UPDATE auth_tokens SET used_at = ? WHERE user_id = ? AND purpose = ? AND used_at IS NULL",
+                (now.isoformat(), user_id, db_purpose),
+            )
+            conn.execute(
+                """
+                INSERT INTO auth_tokens (id, user_id, purpose, token_hash, expires_at, used_at, created_at)
+                VALUES (?, ?, ?, ?, ?, NULL, ?)
+                """,
+                (cid, user_id, db_purpose, token_hash, expires.isoformat(), now.isoformat()),
+            )
+        sent, err = send_otp_email(email, code, purpose=clean_purpose)
+        if not sent:
+            with self.db.connect() as conn:
+                conn.execute("UPDATE auth_tokens SET used_at = ? WHERE id = ?", (now.isoformat(), cid))
+            raise RuntimeError(err or "Failed to send verification email.")
+        return {
+            "otp_required": True,
+            "challenge_id": cid,
+            "email": email,
+            "purpose": clean_purpose,
+            "expires_in_seconds": ttl_minutes * 60,
+            "expires_at": expires.isoformat(),
+        }
+
+    def verify_otp_challenge(
+        self,
+        challenge_id: str,
+        code: str,
+        user_agent: str = "",
+        ip_address: str = "",
+    ) -> dict[str, Any]:
+        cid = (challenge_id or "").strip()
+        clean_code = "".join(ch for ch in (code or "") if ch.isdigit())
+        if not cid or len(clean_code) != 6:
+            raise ValueError("Please enter the 6-digit verification code.")
+        now = datetime.now(timezone.utc)
+        with self.db.connect() as conn:
+            row = conn.execute("SELECT * FROM auth_tokens WHERE id = ?", (cid,)).fetchone()
+            if not row or not str(row["purpose"]).startswith("otp_"):
+                raise PermissionError("Invalid or expired verification challenge.")
+            if row["used_at"]:
+                raise PermissionError("This verification code has already been used.")
+            exp = _parse_iso(row["expires_at"])
+            if not exp or now >= exp:
+                raise PermissionError("Verification code expired. Please request a new one.")
+            expected_hash = str(row["token_hash"])
+            actual_hash = _sha256(f"{cid}:{row['purpose']}:{clean_code}")
+            if not hmac.compare_digest(actual_hash, expected_hash):
+                raise PermissionError("Incorrect verification code.")
+            user_id = str(row["user_id"])
+            conn.execute("UPDATE auth_tokens SET used_at = ? WHERE id = ?", (now.isoformat(), cid))
+            conn.execute("UPDATE users SET email_verified = 1, updated_at = ? WHERE id = ?", (now.isoformat(), user_id))
+        session = self._create_session(user_id, user_agent=user_agent, ip_address=ip_address)
+        event = "user.signup_otp_verified" if row["purpose"] == "otp_signup" else "user.login_otp_verified"
+        self.log_activity(user_id, event, "session", session["session_id"])
+        return {"user": self.get_user_public(user_id), "session": session}
+
+    def resend_otp_challenge(self, challenge_id: str) -> dict[str, Any]:
+        cid = (challenge_id or "").strip()
+        if not cid:
+            raise ValueError("Missing verification challenge ID.")
+        now = datetime.now(timezone.utc)
+        with self.db.connect() as conn:
+            row = conn.execute("SELECT * FROM auth_tokens WHERE id = ?", (cid,)).fetchone()
+            if not row or not str(row["purpose"]).startswith("otp_"):
+                raise PermissionError("Verification session not found. Please sign in again.")
+            created = _parse_iso(row["created_at"])
+            if created and (now - created).total_seconds() < 30:
+                wait = max(1, int(30 - (now - created).total_seconds()))
+                raise RuntimeError(f"Please wait {wait}s before requesting another code.")
+            user_id = str(row["user_id"])
+            purpose = "signup" if row["purpose"] == "otp_signup" else "login"
+            u = conn.execute("SELECT email, status FROM users WHERE id = ?", (user_id,)).fetchone()
+        if not u or u["status"] != "active":
+            raise PermissionError("Account is not active.")
+        return self.issue_otp_challenge(user_id, str(u["email"]), purpose=purpose)
+
     def register(self, email: str, password: str, display_name: str = "") -> dict[str, Any]:
         clean_email = (email or "").strip().lower()
         if "@" not in clean_email or len(clean_email) < 5:
@@ -224,8 +313,10 @@ class MultiUserService:
                 """,
                 (user_id, clean_email, (display_name or clean_email.split("@")[0])[:80], pw_hash, now, now),
             )
-        verify_tok = self._create_auth_token(user_id, "email_verify", ttl_minutes=60 * 24)
         self.log_activity(user_id, "user.registered", "user", user_id)
+        if is_brevo_configured():
+            return self.issue_otp_challenge(user_id, clean_email, purpose="signup")
+        verify_tok = self._create_auth_token(user_id, "email_verify", ttl_minutes=60 * 24)
         session = self._create_session(user_id)
         return {
             "user": self.get_user_public(user_id),
@@ -245,6 +336,8 @@ class MultiUserService:
             raise PermissionError("Invalid email or password.")
         if row["status"] != "active":
             raise PermissionError("Account is not active.")
+        if is_brevo_configured():
+            return self.issue_otp_challenge(str(row["id"]), clean_email, purpose="login")
         session = self._create_session(row["id"], user_agent=user_agent, ip_address=ip_address)
         self.log_activity(row["id"], "user.login", "session", session["session_id"])
         return {"user": self.get_user_public(row["id"]), "session": session}
@@ -664,6 +757,8 @@ def build_auth_router(service: MultiUserService) -> APIRouter:
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     @router.post("/api/auth/login")
     async def login(request: Request) -> dict[str, Any]:
@@ -681,6 +776,45 @@ def build_auth_router(service: MultiUserService) -> APIRouter:
             )
         except PermissionError as exc:
             raise HTTPException(status_code=401, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    @router.post("/api/auth/otp/verify")
+    async def verify_otp(request: Request) -> dict[str, Any]:
+        ip = request.client.host if request.client else "unknown"
+        ok, retry = service.rate_limiter.allow(f"otp_verify:{ip}")
+        if not ok:
+            raise HTTPException(status_code=429, detail=f"Too many attempts. Retry in {retry}s.")
+        body = await request.json()
+        try:
+            return service.verify_otp_challenge(
+                challenge_id=str(body.get("challenge_id") or ""),
+                code=str(body.get("code") or ""),
+                user_agent=request.headers.get("user-agent", ""),
+                ip_address=ip,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+    @router.post("/api/auth/otp/resend")
+    async def resend_otp(request: Request) -> dict[str, Any]:
+        ip = request.client.host if request.client else "unknown"
+        ok, retry = service.rate_limiter.allow(f"otp_resend:{ip}")
+        if not ok:
+            raise HTTPException(status_code=429, detail=f"Too many requests. Retry in {retry}s.")
+        body = await request.json()
+        try:
+            return service.resend_otp_challenge(challenge_id=str(body.get("challenge_id") or ""))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=401, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            msg = str(exc)
+            code = 429 if "wait " in msg.lower() else 503
+            raise HTTPException(status_code=code, detail=msg) from exc
 
     @router.get("/api/auth/me")
     def me(authorization: str | None = Header(default=None)) -> dict[str, Any]:

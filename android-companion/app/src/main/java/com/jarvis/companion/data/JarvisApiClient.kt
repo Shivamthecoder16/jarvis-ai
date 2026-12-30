@@ -238,17 +238,27 @@ class JarvisApiClient(
             }
         }
 
-    // --- Phase M4: Multi-User Account Auth ---
+    // --- Phase M4: Multi-User Account Auth + Brevo Email OTP ---
+    sealed class AuthFlowResult {
+        data class Authenticated(
+            val token: String,
+            val profile: com.jarvis.companion.ui.screens.AccountProfile
+        ) : AuthFlowResult()
+        data class OtpRequired(
+            val challenge: com.jarvis.companion.ui.screens.OtpChallenge
+        ) : AuthFlowResult()
+    }
+
     suspend fun login(
         serverUrl: String,
         email: String,
         password: String
-    ): Result<Pair<String, com.jarvis.companion.ui.screens.AccountProfile>> = withContext(Dispatchers.IO) {
+    ): Result<AuthFlowResult> = withContext(Dispatchers.IO) {
         runCatching {
             val base = normalizeHttpsUrl(serverUrl)
             val payload = JSONObject().put("email", email).put("password", password)
             val req = Request.Builder().url("$base/api/auth/login").post(payload.toString().toRequestBody(jsonMedia)).build()
-            parseAuthResponse(req)
+            parseAuthFlowResponse(req)
         }
     }
 
@@ -257,12 +267,49 @@ class JarvisApiClient(
         email: String,
         password: String,
         displayName: String
-    ): Result<Pair<String, com.jarvis.companion.ui.screens.AccountProfile>> = withContext(Dispatchers.IO) {
+    ): Result<AuthFlowResult> = withContext(Dispatchers.IO) {
         runCatching {
             val base = normalizeHttpsUrl(serverUrl)
             val payload = JSONObject().put("email", email).put("password", password).put("display_name", displayName)
             val req = Request.Builder().url("$base/api/auth/register").post(payload.toString().toRequestBody(jsonMedia)).build()
+            parseAuthFlowResponse(req)
+        }
+    }
+
+    suspend fun verifyOtp(
+        serverUrl: String,
+        challengeId: String,
+        code: String
+    ): Result<Pair<String, com.jarvis.companion.ui.screens.AccountProfile>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = normalizeHttpsUrl(serverUrl)
+            val payload = JSONObject().put("challenge_id", challengeId).put("code", code)
+            val req = Request.Builder().url("$base/api/auth/otp/verify").post(payload.toString().toRequestBody(jsonMedia)).build()
             parseAuthResponse(req)
+        }
+    }
+
+    suspend fun resendOtp(
+        serverUrl: String,
+        challengeId: String
+    ): Result<com.jarvis.companion.ui.screens.OtpChallenge> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = normalizeHttpsUrl(serverUrl)
+            val payload = JSONObject().put("challenge_id", challengeId)
+            val req = Request.Builder().url("$base/api/auth/otp/resend").post(payload.toString().toRequestBody(jsonMedia)).build()
+            client.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    val detail = runCatching { JSONObject(body).optString("detail") }.getOrDefault("")
+                    throw IllegalStateException(detail.ifBlank { "Resend failed (HTTP ${resp.code})" })
+                }
+                val json = JSONObject(body)
+                com.jarvis.companion.ui.screens.OtpChallenge(
+                    challengeId = json.getString("challenge_id"),
+                    email = json.optString("email", ""),
+                    purpose = json.optString("purpose", "login")
+                )
+            }
         }
     }
 
@@ -291,6 +338,35 @@ class JarvisApiClient(
                 client.newCall(req).execute().use { /* best effort */ }
             }
         }
+
+    private fun parseAuthFlowResponse(req: Request): AuthFlowResult {
+        client.newCall(req).execute().use { resp ->
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                val detail = runCatching { JSONObject(body).optString("detail") }.getOrDefault("")
+                throw IllegalStateException(detail.ifBlank { "Auth failed (HTTP ${resp.code})" })
+            }
+            val json = JSONObject(body)
+            if (json.optBoolean("otp_required", false)) {
+                return AuthFlowResult.OtpRequired(
+                    com.jarvis.companion.ui.screens.OtpChallenge(
+                        challengeId = json.getString("challenge_id"),
+                        email = json.optString("email", ""),
+                        purpose = json.optString("purpose", "login")
+                    )
+                )
+            }
+            val u = json.getJSONObject("user")
+            val token = json.getJSONObject("session").getString("access_token")
+            val profile = com.jarvis.companion.ui.screens.AccountProfile(
+                id = u.getString("id"),
+                email = u.optString("email", ""),
+                displayName = u.optString("display_name", ""),
+                emailVerified = u.optBoolean("email_verified", false)
+            )
+            return AuthFlowResult.Authenticated(token, profile)
+        }
+    }
 
     private fun parseAuthResponse(req: Request): Pair<String, com.jarvis.companion.ui.screens.AccountProfile> {
         client.newCall(req).execute().use { resp ->
