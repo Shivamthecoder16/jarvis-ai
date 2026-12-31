@@ -820,7 +820,13 @@ fun JarvisCompanionApp(initialSharedText: String? = null) {
 
                                     val geminiKey = keyStorage.readApiKeyForTest(AiProvider.GEMINI)
                                     val lastMsgMode = chatMessages.dropLast(1).lastOrNull()?.mode
-                                    val hasRecentImage = lastAttachedImageBase64 != null && (
+                                    val lowerClean = cleanText.lowercase()
+                                    val wantsNewGenOrWeb = listOf(
+                                        "create image", "generate image", "make image", "create an image",
+                                        "generate an image", "draw ", "paint ", "photo banao",
+                                        "web search", "search the web", "internet", "google "
+                                    ).any { lowerClean.contains(it) }
+                                    val hasRecentImage = !wantsNewGenOrWeb && lastAttachedImageBase64 != null && (
                                         lastMsgMode == "vision" || isImageFollowUpQuestion(cleanText)
                                     )
                                     if (hasRecentImage) {

@@ -12,8 +12,8 @@ import java.util.concurrent.TimeUnit
 
 class JarvisApiClient(
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
+        .connectTimeout(25, TimeUnit.SECONDS)
+        .readTimeout(65, TimeUnit.SECONDS)
         .build()
 ) {
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
