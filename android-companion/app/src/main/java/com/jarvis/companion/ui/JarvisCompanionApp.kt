@@ -753,10 +753,22 @@ fun JarvisCompanionApp(initialSharedText: String? = null) {
                                     }
 
                                     // Handle image generation & image-to-image editing via /api/media/generate
+                                    // Skip the direct shortcut for non-/image prompts that ask to search/look up
+                                    // or reference a specific named person/creator so the agent can run web search first
+                                    // instead of letting FLUX.2 hallucinate a random stranger's face.
                                     val editPrompt = if (lastAttachedImageBase64 != null || lastGeneratedImagePrompt != null) {
                                         extractImageEditPrompt(cleanText, lastGeneratedImagePrompt)
                                     } else null
-                                    val imagePrompt = editPrompt ?: extractImagePrompt(cleanText)
+                                    val rawImagePrompt = editPrompt ?: extractImagePrompt(cleanText)
+                                    val lowerRaw = cleanText.lowercase()
+                                    val isExplicitSlashImage = cleanText.trim().startsWith("/image", ignoreCase = true)
+                                    val needsAgentLookupRegex = Regex(
+                                        "\\b(search|google|gogle|youtube|internet|find|look up|who is|kon hai|kaun hai|bhai|sir|ji|youtuber|influencer|streamer|creator|actor|actress|singer|rapper|cricketer|celebrity|gamer|artist|minister|president|ceo|founder)\\b",
+                                        RegexOption.IGNORE_CASE
+                                    )
+                                    val needsAgentLookup = !isExplicitSlashImage && editPrompt == null && rawImagePrompt != null &&
+                                        needsAgentLookupRegex.containsMatchIn(cleanText)
+                                    val imagePrompt = if (needsAgentLookup) null else rawImagePrompt
                                     if (imagePrompt != null) {
                                         val isEdit = editPrompt != null && lastAttachedImageBase64 != null
                                         streamingStatus = if (isEdit) "Editing image..." else "Generating image..."

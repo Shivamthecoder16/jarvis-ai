@@ -295,8 +295,9 @@ def build_default_registry(
             category="Media",
             description=(
                 "Generate or edit a real AI image on the user's screen (Cloudflare FLUX.2). "
-                "Use whenever the user asks to create, draw, generate, edit, regenerate, or improve an image "
-                "in any language (including 'now generate', 'make it realistic', 'photo banao', etc.). "
+                "Use for scenes, objects, artwork, editing the last image, or any visual description. "
+                "For a specific named real person/YouTuber/character you don't know, call web_research first "
+                "instead of passing just their name — otherwise the model invents a random stranger's face. "
                 "Never output fake markdown image links."
             ),
             risk_level="LOW",
