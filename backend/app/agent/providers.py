@@ -173,7 +173,7 @@ class OpenAIProvider(AIProvider):
                 api_messages.append(
                     {
                         "role": "assistant",
-                        "content": msg.get("content") or None,
+                        "content": str(msg.get("content") or ""),
                         "tool_calls": [
                             {
                                 "id": tc["id"],

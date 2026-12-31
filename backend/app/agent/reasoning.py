@@ -165,6 +165,7 @@ class ReasoningEngine:
         for _turn in range(max_steps):
             llm_resp = None
             last_exc: Exception | None = None
+            last_failed_name = active_provider.name
             # Only switch across providers when not stuck mid-tool-loop; if switching, cap fallback timeout fast
             candidates = [active_provider] + [p for p in fallback_chain if p is not active_provider]
             for cand in candidates:
@@ -186,9 +187,10 @@ class ReasoningEngine:
                     break
                 except Exception as exc:
                     last_exc = exc
+                    last_failed_name = cand.name
                     continue
             if llm_resp is None:
-                provider_error = f"{type(last_exc).__name__}: {last_exc}" if last_exc else "All providers failed."
+                provider_error = f"[{last_failed_name}] {type(last_exc).__name__}: {last_exc}" if last_exc else "All providers failed."
                 had_error = True
                 break
 
