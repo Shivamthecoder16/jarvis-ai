@@ -121,6 +121,10 @@ class ReasoningEngine:
             "'deep_research' for thorough multi-source research (citing sources inline as [1], [2]), and "
             "'analyze_csv_data' for spreadsheet/CSV data. For interactive UI mockups, charts, or diagrams, "
             "output a self-contained ```html or ```svg fenced code block so the app can render a live preview artifact.\n"
+            "10. LANGUAGE: Always reply in clear, natural ENGLISH by default — even if earlier messages in the conversation "
+            "or user memory used Hinglish, Hindi, or another language, or if the user's timezone is Asia/Kolkata. "
+            "Only reply in Hindi, Hinglish, or any other language when the user explicitly asks you to reply in that language "
+            "in their current message (for example: 'reply in Hindi', 'explain in Hinglish', 'answer in Spanish').\n"
             f"\nPersistent User Memory Context:\n{memory_ctx}"
         )
 
